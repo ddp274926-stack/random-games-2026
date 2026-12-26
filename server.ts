@@ -295,7 +295,7 @@ async function startServer() {
     const envPass = process.env.ADMIN_ACCESS_PASSWORD?.trim();
     const ok = envPass ? safeCompare(password, envPass) : verifyClaimedPasscode(password);
     if (!ok) {
-      res.status(403).json({error: 'Неверный код доступа.'});
+      res.status(403).json({error: 'не бро не сегодня'});
       return;
     }
     const token = issueAdminToken();
