@@ -104,8 +104,8 @@ export function CasesView({
         <LiveDropsStrip drops={liveDrops} />
 
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-extrabold text-white">Кейсы</h1>
-          <span className="text-xs text-[#8b9a9e]">{CASES.length} коллекций</span>
+          <h1 className="text-lg font-extrabold text-white">Кейсы</h1>
+          <span className="text-xs text-[#8b95a5]">{CASES.length} коллекций</span>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -123,44 +123,44 @@ export function CasesView({
                   }
                   onSelectCase(c.id);
                 }}
-                className={`group relative rounded-3xl bg-[#0e1315] border border-white/[0.08] overflow-hidden text-left flex flex-col transition-all cursor-pointer ${
-                  isDisabled ? 'opacity-65' : 'hover:border-white/[0.2] hover:-translate-y-0.5'
+                className={`group relative rounded-2xl bg-[#13171d] border border-white/[0.08] overflow-hidden text-left flex flex-col transition-colors cursor-pointer ${
+                  isDisabled ? 'opacity-65' : 'hover:border-white/[0.18] active:scale-[0.98]'
                 }`}
               >
-                <div className="relative aspect-square bg-[#050809] overflow-hidden flex items-center justify-center">
+                <div className="relative aspect-square bg-[#0b0d11] overflow-hidden flex items-center justify-center">
                   <img
                     src={c.image}
                     alt={c.name}
                     referrerPolicy="no-referrer"
                     className={`w-full h-full object-cover transition-transform duration-300 ${
-                      isDisabled ? 'grayscale-[0.65] blur-[1px]' : 'group-hover:scale-105'
-                    } ${c.imageZoom ? (isDisabled ? 'scale-[1.18]' : 'scale-[1.18] group-hover:scale-[1.24]') : ''}`}
+                      isDisabled ? 'grayscale-[0.65] blur-[1px]' : 'group-hover:scale-[1.03]'
+                    } ${c.imageZoom ? (isDisabled ? 'scale-[1.18]' : 'scale-[1.18] group-hover:scale-[1.22]') : ''}`}
                   />
                   {isDisabled && (
-                    <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1.5 z-10">
-                      <span className="w-10 h-10 rounded-full bg-white/12 border border-white/20 flex items-center justify-center text-amber-300">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1.5 z-10">
+                      <span className="w-9 h-9 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-amber-300">
                         <Lock className="w-4 h-4" />
                       </span>
-                      <span className="text-xs font-extrabold text-white">Техработы</span>
+                      <span className="text-xs font-bold text-white">Техработы</span>
                     </div>
                   )}
-                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0e1315] to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#13171d] to-transparent" />
                 </div>
 
                 <div className="p-3.5 pt-1 flex flex-col gap-2.5 flex-1">
                   <div>
-                    <h2 className="text-sm sm:text-base font-extrabold text-white leading-snug">
+                    <h2 className="text-sm sm:text-base font-bold text-white leading-snug">
                       {c.name}
                     </h2>
-                    <p className="text-xs text-[#8b9a9e] mt-0.5">{c.subtitle}</p>
+                    <p className="text-xs text-[#8b95a5] mt-0.5">{c.subtitle}</p>
                   </div>
                   <div
-                    className={`mt-auto h-10 rounded-full flex items-center justify-center gap-1.5 text-sm font-bold tabular-nums ${
+                    className={`mt-auto h-9 rounded-xl flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold tabular-nums border ${
                       c.price === 0
                         ? isDailyLocked
-                          ? 'bg-white/[0.06] text-[#8b9a9e]'
-                          : 'bg-white/[0.12] text-white'
-                        : 'bg-white/[0.1] text-white'
+                          ? 'bg-[#191f28] border-white/[0.06] text-[#8b95a5]'
+                          : 'bg-[#16d88e]/12 border-[#16d88e]/25 text-[#16d88e]'
+                        : 'bg-[#191f28] border-white/[0.08] text-white'
                     }`}
                   >
                     {isDisabled ? (
@@ -169,7 +169,7 @@ export function CasesView({
                       <span>{isDailyLocked ? 'Открыт' : c.freeLabel}</span>
                     ) : (
                       <>
-                        <StarGlyph className="w-3.5 h-3.5 text-white" />
+                        <StarGlyph className="w-3.5 h-3.5 text-[#f5b935]" />
                         <span>{formatStars(c.price)}</span>
                       </>
                     )}
@@ -189,11 +189,11 @@ export function CasesView({
     .sort((a, b) => b.gift.price - a.gift.price);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Top showcase & Roulette */}
-      <div className="rounded-3xl bg-[#0e1315] border border-white/[0.08] p-4 sm:p-5 space-y-4">
+      <div className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row items-center gap-4">
-          <div className="w-28 h-28 rounded-2xl overflow-hidden bg-[#050809] shrink-0">
+          <div className="w-28 h-28 rounded-xl overflow-hidden bg-[#0b0d11] border border-white/[0.07] shrink-0">
             <img
               src={activeCase.image}
               alt={activeCase.name}
@@ -203,12 +203,12 @@ export function CasesView({
           </div>
           <div className="text-center sm:text-left flex-1">
             <h1 className="text-xl font-extrabold text-white">{activeCase.name}</h1>
-            <p className="text-sm text-[#8b9a9e] mt-0.5">{activeCase.subtitle}</p>
+            <p className="text-sm text-[#8b95a5] mt-0.5">{activeCase.subtitle}</p>
             <button
               type="button"
               disabled={spinning}
               onClick={() => openCase(activeCase)}
-              className="mt-3 h-12 px-7 rounded-2xl emerald-cta font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="mt-3 h-11 px-6 rounded-xl emerald-cta font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {spinning ? (
                 <span>Открываем...</span>
@@ -225,7 +225,7 @@ export function CasesView({
         </div>
 
         {activeCase.id === 'nft' && (
-          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-200">
+          <div className="rounded-xl bg-amber-500/10 border border-amber-400/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-200">
             <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Чтобы <strong>вывести</strong> NFT-подарок из бесплатного кейса, нужно пригласить друга с <strong>Telegram Premium</strong>, у которого в профиле Telegram уже есть NFT-подарок.
@@ -235,8 +235,8 @@ export function CasesView({
 
         {/* Horizontal Roulette Reel */}
         {reel.length > 0 && (
-          <div className="relative h-36 rounded-2xl bg-[#070a0b] border border-white/[0.08] overflow-hidden flex items-center">
-            <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-[#19f0a4] z-10 shadow-[0_0_12px_#19f0a4]" />
+          <div className="relative h-36 rounded-xl bg-[#0b0d11] border border-white/[0.08] overflow-hidden flex items-center">
+            <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-[#16d88e] z-10" />
             <div
               className="flex items-center gap-3 pl-[50%]"
               style={{
@@ -296,8 +296,8 @@ export function CasesView({
           setWonGift(null);
           showToast(`${wonGift.name} добавлен в инвентарь`, 'emerald');
         }}>
-          <div className={`rounded-3xl bg-gradient-to-b ${RARITY_STYLES[wonGift.rarity].cardBg} border ${RARITY_STYLES[wonGift.rarity].border} p-6 flex flex-col items-center text-center gap-3`}>
-            <GiftIcon name={wonGift.icon} className="w-28 h-28 drop-shadow-xl" />
+          <div className={`rounded-2xl bg-gradient-to-b ${RARITY_STYLES[wonGift.rarity].cardBg} border ${RARITY_STYLES[wonGift.rarity].border} p-6 flex flex-col items-center text-center gap-3`}>
+            <GiftIcon name={wonGift.icon} className="w-24 h-24" />
             <p className="text-xl font-extrabold text-white">{wonGift.name}</p>
             <p className="text-sm font-bold text-[#f5b935] tabular-nums flex items-center gap-1">
               <StarGlyph className="w-4 h-4" />
@@ -305,7 +305,7 @@ export function CasesView({
             </p>
           </div>
           {activeCase.id === 'nft' && (
-            <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-2xl p-3 mt-3 leading-relaxed">
+            <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-xl p-3 mt-3 leading-relaxed">
               Для вывода этого NFT-подарка потребуется пригласить друга с Telegram Premium и NFT в профиле.
             </p>
           )}
@@ -317,7 +317,7 @@ export function CasesView({
                 setWonGift(null);
                 showToast(`Продано за +${formatStars(wonGift.price)} Stars`, 'gold');
               }}
-              className="h-12 rounded-2xl bg-[#181f22] hover:bg-[#232d31] text-sm font-bold text-white cursor-pointer"
+              className="h-11 rounded-xl bg-[#191f28] hover:bg-[#232b37] border border-white/[0.08] text-sm font-bold text-white cursor-pointer"
             >
               Продать ({formatStars(wonGift.price)})
             </button>
@@ -328,7 +328,7 @@ export function CasesView({
                 setWonGift(null);
                 showToast(`${wonGift.name} сохранён в «Мои подарки»`, 'emerald');
               }}
-              className="h-12 rounded-2xl emerald-cta text-sm font-extrabold cursor-pointer"
+              className="h-11 rounded-xl emerald-cta text-sm font-extrabold cursor-pointer"
             >
               Забрать в профиль
             </button>

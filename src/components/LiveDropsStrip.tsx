@@ -15,17 +15,17 @@ export function LiveDropsStrip({drops, onClickItem}: LiveDropsStripProps) {
   return (
     <section
       aria-label="Живая лента выигрышей"
-      className="relative rounded-2xl bg-[#0d1315]/90 border border-white/[0.07] overflow-hidden flex items-center"
+      className="relative rounded-xl bg-[#13171d] border border-white/[0.07] overflow-hidden flex items-center"
     >
-      <div className="relative z-10 px-3 py-2.5 bg-gradient-to-r from-[#0d1315] via-[#0d1315] to-transparent flex items-center gap-1.5 shrink-0">
-        <span className="w-2 h-2 rounded-full bg-[#19f0a4] animate-pulse shrink-0" />
-        <span className="text-[11px] font-extrabold tracking-wide text-[#19f0a4] uppercase whitespace-nowrap">
+      <div className="relative z-10 px-3 py-2 bg-[#13171d] border-r border-white/[0.06] flex items-center gap-1.5 shrink-0">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#16d88e] shrink-0" />
+        <span className="text-[10px] font-extrabold tracking-wider text-[#8b95a5] uppercase whitespace-nowrap">
           Live
         </span>
       </div>
 
-      <div className="flex-1 overflow-hidden py-1.5">
-        <div className="animate-live-marquee gap-2 pr-2">
+      <div className="flex-1 overflow-hidden py-1.5 pl-2">
+        <div className="animate-live-marquee gap-1.5 pr-2">
           {loopItems.map((drop, idx) => {
             const st = RARITY_STYLES[drop.rarity] || RARITY_STYLES.common;
             return (
@@ -33,26 +33,26 @@ export function LiveDropsStrip({drops, onClickItem}: LiveDropsStripProps) {
                 key={`${drop.id}-${idx}`}
                 type="button"
                 onClick={() => onClickItem?.(drop)}
-                className={`group flex items-center gap-2 rounded-xl bg-gradient-to-r ${st.cardBg} border ${
-                  drop.isSelf ? 'border-[#19f0a4]/50' : st.border
-                } px-2.5 py-1.5 text-left shrink-0 transition-transform hover:scale-[1.03] cursor-pointer`}
+                className={`flex items-center gap-2 rounded-lg bg-[#181d25] hover:bg-[#1e2530] border ${
+                  drop.isSelf ? 'border-[#16d88e]/40' : st.border
+                } px-2 py-1 text-left shrink-0 transition-colors cursor-pointer`}
               >
                 {drop.icon ? (
-                  <GiftIcon name={drop.icon} className="w-7 h-7 shrink-0 drop-shadow" />
+                  <GiftIcon name={drop.icon} className="w-6 h-6 shrink-0" />
                 ) : (
-                  <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-[#f5b935] flex items-center justify-center shrink-0">
-                    <Flame className="w-4 h-4" />
+                  <span className="w-6 h-6 rounded-md bg-amber-500/15 text-[#f5b935] flex items-center justify-center shrink-0">
+                    <Flame className="w-3.5 h-3.5" />
                   </span>
                 )}
                 <div className="min-w-0 leading-tight">
-                  <p className="text-[11px] font-bold text-white truncate max-w-[110px]">
+                  <p className="text-[11px] font-bold text-white truncate max-w-[104px]">
                     {drop.itemName}
                   </p>
-                  <p className="text-[10px] text-[#9fb0b5] flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-                    <span className={drop.isSelf ? 'text-[#19f0a4] font-bold' : ''}>
+                  <p className="text-[10px] text-[#8b95a5] flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+                    <span className={drop.isSelf ? 'text-[#16d88e] font-semibold' : ''}>
                       {drop.isSelf ? 'Вы' : drop.playerName}
                     </span>
-                    <span className="text-[#f5b935] font-extrabold">{drop.valueLabel}</span>
+                    <span className="text-[#f5b935] font-bold">{drop.valueLabel}</span>
                   </p>
                 </div>
               </button>
@@ -61,7 +61,7 @@ export function LiveDropsStrip({drops, onClickItem}: LiveDropsStripProps) {
         </div>
       </div>
 
-      <div className="pointer-events-none absolute right-0 inset-y-0 w-10 bg-gradient-to-l from-[#0d1315] to-transparent z-10" />
+      <div className="pointer-events-none absolute right-0 inset-y-0 w-8 bg-gradient-to-l from-[#13171d] to-transparent z-10" />
     </section>
   );
 }

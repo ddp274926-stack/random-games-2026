@@ -173,14 +173,14 @@ export default function App() {
           onOpenProfile={() => navigateTab('profile')}
         />
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 pb-28 lg:pb-10">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 pt-3.5 pb-24 lg:pb-10">
           <AnimatePresence mode="wait">
             <motion.div
               key={pageKey}
-              initial={{opacity: 0, y: 12}}
+              initial={{opacity: 0, y: 6}}
               animate={{opacity: 1, y: 0}}
-              exit={{opacity: 0, y: -8}}
-              transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
+              exit={{opacity: 0}}
+              transition={{duration: 0.16, ease: [0.16, 1, 0.3, 1]}}
             >
               {activeTab === 'home' && (
                 <>
@@ -192,17 +192,12 @@ export default function App() {
                       giveaways={state.giveaways}
                       joinedGiveawayIds={state.joinedGiveawayIds}
                       xp={state.xp}
-                      streakDays={state.streakDays}
-                      lastStreakClaimDate={state.lastStreakClaimDate}
-                      claimedCalendarDays={state.claimedCalendarDays}
                       bestWin={state.bestWin}
                       winsCount={state.winsCount}
                       totalTurnover={state.totalTurnover}
                       daysWithUs={state.daysWithUs}
                       onOpenGame={openGame}
                       onNavigateTab={navigateTab}
-                      onClaimStreak={store.claimStreakBonus}
-                      onClaimCalendarDay={store.claimCalendarDay}
                       onOpenCase={openCaseFromHome}
                       onJoinGiveaway={store.joinGiveaway}
                       onCreateGiveaway={store.createGiveaway}
@@ -436,16 +431,16 @@ export default function App() {
         {store.toast && (
           <motion.div
             key={store.toast.id}
-            initial={{opacity: 0, y: -24, scale: 0.94}}
-            animate={{opacity: 1, y: 0, scale: 1}}
-            exit={{opacity: 0, y: -18, scale: 0.95}}
-            transition={{type: 'spring', stiffness: 420, damping: 30}}
-            className={`fixed top-18 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold shadow-2xl border backdrop-blur-md whitespace-nowrap ${
+            initial={{opacity: 0, y: -12}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -10}}
+            transition={{duration: 0.16}}
+            className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-xl border backdrop-blur-md whitespace-nowrap ${
               store.toast.tone === 'red'
-                ? 'bg-[#2a1215]/95 border-red-400/40 text-red-200'
+                ? 'bg-[#211315]/95 border-red-400/35 text-red-200'
                 : store.toast.tone === 'gold'
-                ? 'bg-[#2a200e]/95 border-amber-400/40 text-amber-200'
-                : 'bg-[#0b271e]/95 border-[#19f0a4]/40 text-[#a7f3d0]'
+                ? 'bg-[#211c11]/95 border-amber-400/35 text-amber-200'
+                : 'bg-[#10201a]/95 border-[#16d88e]/35 text-[#a7f3d0]'
             }`}
             role="status"
           >

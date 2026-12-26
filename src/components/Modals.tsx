@@ -37,25 +37,24 @@ export function ModalShell({title, onClose, children}: ModalShellProps) {
         onClick={onClose}
       >
         <motion.div
-          initial={{opacity: 0, y: 40, scale: 0.96}}
-          animate={{opacity: 1, y: 0, scale: 1}}
-          exit={{opacity: 0, y: 30, scale: 0.96}}
-          transition={{type: 'spring', stiffness: 360, damping: 28}}
-          className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#111719] border border-white/[0.11] p-5 shadow-2xl max-h-[88vh] overflow-y-auto"
+          initial={{opacity: 0, y: 24}}
+          animate={{opacity: 1, y: 0}}
+          exit={{opacity: 0, y: 20}}
+          transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
+          className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-[#13171d] border border-white/[0.1] p-5 shadow-2xl max-h-[88vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="w-10 h-1 bg-white/15 rounded-full mx-auto mb-3 sm:hidden" />
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-bold text-white">{title}</h3>
-            <motion.button
+            <button
               type="button"
-              whileTap={{scale: 0.9}}
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#8b95a5] hover:text-white cursor-pointer"
               aria-label="Закрыть"
             >
               <X className="w-4 h-4" />
-            </motion.button>
+            </button>
           </div>
           {children}
         </motion.div>
@@ -153,19 +152,19 @@ export function AdminLockModal({
         <div className="py-8 text-center text-sm text-[#8b9a9e]">Проверка статуса...</div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="rounded-2xl bg-[#161e21] border border-white/[0.07] p-3.5 flex items-center gap-3">
+          <div className="rounded-xl bg-[#191f28] border border-white/[0.07] p-3.5 flex items-center gap-3">
             <span className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
               <Lock className="w-5 h-5" />
             </span>
-            <p className="text-xs text-[#b5c2c5] leading-relaxed">
+            <p className="text-xs text-[#c3cbd7] leading-relaxed">
               {needsSetup
                 ? 'Задайте один пароль для входа (логин не требуется). Введите его одинаково в оба поля ниже.'
-                : 'Введите код доступа, чтобы открыть панель управления Vortex Stars.'}
+                : 'Введите код доступа, чтобы открыть панель управления Vortex Bet.'}
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-[#8b9a9e] block">
+            <label className="text-xs font-semibold text-[#8b95a5] block">
               {needsSetup ? 'Новый пароль (минимум 8 символов)' : 'Код доступа'}
             </label>
             <div className="relative">
@@ -175,12 +174,12 @@ export function AdminLockModal({
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
                 placeholder={needsSetup ? 'Придумайте пароль' : 'Введите код доступа'}
-                className="w-full h-12 rounded-2xl bg-[#0e1315] border border-white/[0.12] pl-4 pr-11 text-sm text-white focus:outline-none focus:border-amber-400/50"
+                className="w-full h-11 rounded-xl bg-[#0b0d11] border border-white/[0.1] pl-4 pr-11 text-sm text-white focus:outline-none focus:border-amber-400/50"
               />
               <button
                 type="button"
                 onClick={() => setShowPass((v) => !v)}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[#8b9a9e] hover:text-white absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8b95a5] hover:text-white absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
                 aria-label={showPass ? 'Скрыть пароль' : 'Показать пароль'}
               >
                 {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -190,7 +189,7 @@ export function AdminLockModal({
 
           {needsSetup && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#8b9a9e] block">
+              <label className="text-xs font-semibold text-[#8b95a5] block">
                 Повторите тот же пароль
               </label>
               <input
@@ -198,7 +197,7 @@ export function AdminLockModal({
                 value={confirmPasscode}
                 onChange={(e) => setConfirmPasscode(e.target.value)}
                 placeholder="Повторите пароль для подтверждения"
-                className="w-full h-12 rounded-2xl bg-[#0e1315] border border-white/[0.12] px-4 text-sm text-white focus:outline-none focus:border-amber-400/50"
+                className="w-full h-11 rounded-xl bg-[#0b0d11] border border-white/[0.1] px-4 text-sm text-white focus:outline-none focus:border-amber-400/50"
               />
             </div>
           )}
@@ -212,7 +211,7 @@ export function AdminLockModal({
           <button
             type="submit"
             disabled={busy || !passcode.trim()}
-            className="btn-shimmer w-full h-12 rounded-2xl bg-gradient-to-r from-[#f59e0b] to-[#f7c844] text-[#281600] font-extrabold text-sm cursor-pointer disabled:opacity-45"
+            className="w-full h-11 rounded-xl bg-[#f5b935] hover:bg-[#f7c552] text-[#281600] font-extrabold text-sm cursor-pointer disabled:opacity-45"
           >
             {busy ? 'Проверка...' : needsSetup ? 'Сохранить и войти' : 'Разблокировать'}
           </button>
@@ -339,24 +338,24 @@ export function WalletModal({
 
   return (
     <ModalShell title="Пополнение баланса" onClose={onClose}>
-      <div className="rounded-2xl bg-[#172023] p-4 flex items-center justify-between mb-4">
+      <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-4 flex items-center justify-between mb-4">
         <div>
-          <p className="text-xs text-[#8b9a9e]">Текущий баланс</p>
+          <p className="text-xs text-[#8b95a5]">Текущий баланс</p>
           <p className="text-2xl font-extrabold tabular-nums text-white mt-0.5 flex items-center gap-1.5">
             <StarGlyph className="w-5 h-5 text-[#f5b935]" />
             {formatStars(balance)}
           </p>
         </div>
-        <span className="text-[11px] font-bold text-[#19f0a4] bg-[#19f0a4]/12 border border-[#19f0a4]/25 px-2.5 py-1 rounded-full">
+        <span className="text-[11px] font-bold text-[#16d88e] bg-[#16d88e]/12 border border-[#16d88e]/25 px-2.5 py-1 rounded-md">
           {isTelegramApp ? 'TG Invoice' : 'TON + Stars'}
         </span>
       </div>
 
       <div className="space-y-3">
-        <label className="text-xs font-semibold text-[#8b9a9e] block">
+        <label className="text-xs font-semibold text-[#8b95a5] block">
           Введите сумму пополнения (Stars)
         </label>
-        <div className="h-14 rounded-2xl bg-[#0e1315] border border-white/[0.12] focus-within:border-[#19f0a4]/50 px-4 flex items-center gap-2.5">
+        <div className="h-13 rounded-xl bg-[#0b0d11] border border-white/[0.1] focus-within:border-[#16d88e]/50 px-4 flex items-center gap-2.5">
           <StarGlyph className="w-5 h-5 text-[#f5b935] shrink-0" />
           <input
             type="number"
@@ -374,7 +373,7 @@ export function WalletModal({
           />
         </div>
 
-        <div className="flex items-center justify-between text-xs text-[#8b9a9e] px-1 tabular-nums">
+        <div className="flex items-center justify-between text-xs text-[#8b95a5] px-1 tabular-nums">
           <span>≈ ${usdApprox} USD</span>
           <span>≈ {tonApprox} TON</span>
         </div>
@@ -390,10 +389,10 @@ export function WalletModal({
                 setTonCheckMsg(null);
                 setExternalInvoiceUrl(null);
               }}
-              className={`h-9 rounded-xl text-xs font-bold tabular-nums transition-colors cursor-pointer ${
+              className={`h-9 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer ${
                 numericAmt === q
-                  ? 'bg-[#19f0a4]/20 text-[#19f0a4] border border-[#19f0a4]/35'
-                  : 'bg-[#172023] hover:bg-[#212c30] text-white border border-transparent'
+                  ? 'bg-[#16d88e]/15 text-[#16d88e] border border-[#16d88e]/35'
+                  : 'bg-[#191f28] hover:bg-[#222a36] text-white border border-white/[0.06]'
               }`}
             >
               +{formatStars(q)}
@@ -401,32 +400,30 @@ export function WalletModal({
           ))}
         </div>
 
-        <p className="text-xs font-semibold text-[#8b9a9e] pt-1">Выберите способ пополнения:</p>
+        <p className="text-xs font-semibold text-[#8b95a5] pt-1">Выберите способ пополнения:</p>
         <div className="grid grid-cols-2 gap-2.5">
-          <motion.button
+          <button
             type="button"
-            whileTap={{scale: 0.96}}
             disabled={numericAmt <= 0 || invoiceBusy}
             onClick={handlePayTon}
-            className="btn-shimmer h-13 rounded-2xl bg-gradient-to-r from-[#0ea5e9] to-[#29a3f2] text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45"
+            className="h-12 rounded-xl bg-[#229ed9] hover:bg-[#2baae6] text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45"
           >
             <TonGlyph className="w-4 h-4" />
             <span>TON</span>
-          </motion.button>
-          <motion.button
+          </button>
+          <button
             type="button"
-            whileTap={{scale: 0.96}}
             disabled={numericAmt <= 0 || invoiceBusy}
             onClick={handlePayStars}
-            className="btn-shimmer h-13 rounded-2xl bg-gradient-to-r from-[#f59e0b] to-[#f7c844] text-[#281600] font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45"
+            className="h-12 rounded-xl bg-[#f5b935] hover:bg-[#f7c552] text-[#281600] font-extrabold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-45"
           >
             <StarGlyph className="w-4 h-4" />
             <span>{invoiceBusy ? 'Счёт...' : 'STARS Invoice'}</span>
-          </motion.button>
+          </button>
         </div>
 
         {externalInvoiceUrl && (
-          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 space-y-2.5">
+          <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3.5 space-y-2.5">
             <p className="text-xs font-bold text-amber-200">
               Счёт на {formatStars(numericAmt)} ★ открывается в Telegram. Если окно не открылось автоматически, нажмите ниже:
             </p>
@@ -434,7 +431,7 @@ export function WalletModal({
               href={externalInvoiceUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-shimmer w-full h-10 rounded-xl bg-gradient-to-r from-[#f59e0b] to-[#f7c844] text-[#281600] text-xs font-extrabold flex items-center justify-center gap-1.5"
+              className="w-full h-10 rounded-lg bg-[#f5b935] hover:bg-[#f7c552] text-[#281600] text-xs font-extrabold flex items-center justify-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Открыть счёт в Telegram</span>

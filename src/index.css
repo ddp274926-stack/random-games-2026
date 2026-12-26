@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #06090a;
-  --bg-surface: #101618;
-  --bg-surface-2: #161e21;
-  --bg-surface-hover: #1d272b;
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --text-primary: #f2f7f5;
-  --text-muted: #8b9a9e;
-  --accent-emerald: #19f0a4;
-  --accent-emerald-deep: #0cb87d;
+  --bg-canvas: #0b0d11;
+  --bg-surface: #13171d;
+  --bg-surface-2: #191f28;
+  --bg-surface-hover: #212934;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f3f5f8;
+  --text-muted: #8b95a5;
+  --accent-emerald: #16d88e;
+  --accent-emerald-deep: #0fb878;
   --accent-teal: #2dd4bf;
   --accent-gold: #f5b935;
-  --accent-ton: #29a3f2;
+  --accent-ton: #229ed9;
   --accent-danger: #ef4444;
-  --font-display: 'Unbounded', system-ui, sans-serif;
+  --font-display: 'Manrope', system-ui, -apple-system, sans-serif;
   --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
@@ -40,6 +40,7 @@
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 .font-mono-num {
@@ -78,17 +79,13 @@
   scrollbar-width: none;
 }
 
-/* Ambient radial obsidian-emerald canvas */
+/* Clean matte Telegram-native dark obsidian canvas (no neon mist/glow blobs) */
 .vs-ambient-top {
-  background:
-    radial-gradient(ellipse 75% 48% at 50% -12%, rgba(25, 240, 164, 0.16), transparent 72%),
-    radial-gradient(ellipse 40% 35% at 88% 12%, rgba(45, 212, 191, 0.08), transparent 70%),
-    var(--bg-canvas);
+  background-color: var(--bg-canvas);
 }
 
 .vs-splash-bg {
-  background:
-    radial-gradient(circle at 50% 44%, rgba(25, 240, 164, 0.28) 0%, rgba(8, 42, 33, 0.88) 46%, #050909 100%);
+  background-color: var(--bg-canvas);
 }
 
 /* Subtle aurora drift for Crash sky */
@@ -131,7 +128,7 @@
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-4px);
   }
 }
 
@@ -139,32 +136,9 @@
   animation: floatSlow 4.2s ease-in-out infinite;
 }
 
-@keyframes shimmerSweep {
-  0% {
-    transform: translateX(-120%) skewX(-16deg);
-  }
-  100% {
-    transform: translateX(220%) skewX(-16deg);
-  }
-}
-
+/* Kept clean (no artificial AI sheen sweep) */
 .btn-shimmer {
   position: relative;
-  overflow: hidden;
-}
-
-.btn-shimmer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
-  transform: translateX(-120%) skewX(-16deg);
-  pointer-events: none;
-}
-
-.btn-shimmer:hover::after {
-  animation: shimmerSweep 0.75s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes bulbTwinkle {
@@ -217,27 +191,23 @@
   .animate-live-marquee {
     animation: none;
   }
-  .btn-shimmer:hover::after {
-    animation: none;
-  }
 }
 
 .pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Crisp flat emerald button without neon glow shadows */
 .emerald-cta {
-  background: linear-gradient(100deg, #0cd48f 0%, #24f5a8 52%, #19dba0 100%);
-  color: #041911;
-  box-shadow: 0 10px 26px -10px rgba(25, 240, 164, 0.5);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease, box-shadow 160ms ease;
+  background-color: #16d88e;
+  color: #04150e;
+  transition: background-color 140ms ease, transform 140ms ease;
 }
 
 .emerald-cta:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow: 0 12px 30px -8px rgba(25, 240, 164, 0.62);
+  background-color: #22e399;
 }
 
 .emerald-cta:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }

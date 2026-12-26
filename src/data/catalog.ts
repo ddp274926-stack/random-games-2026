@@ -186,8 +186,8 @@ export const BANNER_THEMES: Record<
 export const DEFAULT_BANNERS: PromoBanner[] = [
   {
     id: 'bn-season',
-    title: 'Зимний сезон Vortex Stars',
-    subtitle: 'Открывайте сезонные кейсы и забирайте топ-призы по обороту',
+    title: 'Сезонный турнир Vortex Bet',
+    subtitle: 'Открывайте кейсы и забирайте топ-призы по обороту',
     ctaLabel: 'Кейс сезона →',
     target: 'cases:newyear',
     theme: 'emerald',
@@ -213,7 +213,7 @@ export const RANK_LADDER: RankLevel[] = [
     frameCls: 'border-amber-700/70 ring-2 ring-amber-800/35',
     badgeCls: 'bg-amber-900/30 text-amber-300 border-amber-700/50',
     accentHex: '#d97706',
-    perks: ['Рейкбек 2% со всех ставок', 'Доступ к ваучерам', 'Почасовой бонус 50–100 ★'],
+    perks: ['Рейкбек 2% со всех ставок', 'Доступ к ваучерам', 'Участие в розыгрышах'],
   },
   {
     id: 'bronze-2',
@@ -230,7 +230,7 @@ export const RANK_LADDER: RankLevel[] = [
     frameCls: 'border-amber-600/80 ring-2 ring-amber-700/40',
     badgeCls: 'bg-amber-900/35 text-amber-200 border-amber-600/50',
     accentHex: '#d97706',
-    perks: ['Рейкбек 2.5% со ставок', 'Доступ к ваучерам', 'Бонус 55–110 ★ каждый час'],
+    perks: ['Рейкбек 2.5% со ставок', 'Доступ к ваучерам', 'Реферальные 15%'],
   },
   {
     id: 'bronze-3',
@@ -247,7 +247,7 @@ export const RANK_LADDER: RankLevel[] = [
     frameCls: 'border-amber-500/80 ring-2 ring-amber-600/45',
     badgeCls: 'bg-amber-800/35 text-amber-200 border-amber-500/55',
     accentHex: '#e59a32',
-    perks: ['Рейкбек 3% со ставок', 'Повышенные ваучеры', 'Бонус 60–120 ★ каждый час'],
+    perks: ['Рейкбек 3% со ставок', 'Повышенные ваучеры', 'Бронзовый бейдж'],
   },
   {
     id: 'silver-1',
@@ -264,7 +264,7 @@ export const RANK_LADDER: RankLevel[] = [
     frameCls: 'border-slate-400/80 ring-2 ring-slate-400/30',
     badgeCls: 'bg-slate-500/20 text-slate-200 border-slate-400/40',
     accentHex: '#cbd5e1',
-    perks: ['Рейкбек 3.5% со ставок', 'Серебряная рамка профиля', 'Бонус 70–140 ★ каждый час'],
+    perks: ['Рейкбек 3.5% со ставок', 'Серебряная рамка профиля', 'Доступ ко всем кейсам'],
   },
   {
     id: 'silver-2',
@@ -281,7 +281,7 @@ export const RANK_LADDER: RankLevel[] = [
     frameCls: 'border-slate-300/85 ring-2 ring-slate-300/35',
     badgeCls: 'bg-slate-400/20 text-slate-100 border-slate-300/45',
     accentHex: '#e2e8f0',
-    perks: ['Рейкбек 4% со ставок', 'Серебряный статус', 'Бонус 80–160 ★ каждый час'],
+    perks: ['Рейкбек 4% со ставок', 'Серебряный статус', 'Розыгрыши без ограничений'],
   },
   {
     id: 'silver-3',
@@ -298,7 +298,7 @@ export const RANK_LADDER: RankLevel[] = [
     frameCls: 'border-slate-200/90 ring-2 ring-slate-200/40',
     badgeCls: 'bg-slate-300/20 text-white border-slate-200/50',
     accentHex: '#f1f5f9',
-    perks: ['Рейкбек 4.5% со ставок', 'Ускоренные выводы', 'Бонус 95–185 ★ каждый час'],
+    perks: ['Рейкбек 4.5% со ставок', 'Ускоренные выводы', 'Статус в рейтинге'],
   },
   {
     id: 'gold-1',
@@ -312,7 +312,7 @@ export const RANK_LADDER: RankLevel[] = [
     vouchersUnlocked: true,
     vipSupport: false,
     priorityWithdraw: true,
-    frameCls: 'border-[#f5b935] ring-2 ring-[#f5b935]/40 shadow-[0_0_24px_rgba(245,185,53,0.22)]',
+    frameCls: 'border-[#f5b935] ring-2 ring-[#f5b935]/40',
     badgeCls: 'bg-amber-500/20 text-[#f7d87c] border-amber-400/45',
     accentHex: '#f5b935',
     perks: ['Рейкбек 5% со ставок', 'Золотая рамка аватара', 'Приоритетные выводы'],
@@ -329,10 +329,10 @@ export const RANK_LADDER: RankLevel[] = [
     vouchersUnlocked: true,
     vipSupport: false,
     priorityWithdraw: true,
-    frameCls: 'border-amber-300 ring-2 ring-amber-400/45 shadow-[0_0_28px_rgba(245,185,53,0.28)]',
+    frameCls: 'border-amber-300 ring-2 ring-amber-400/45',
     badgeCls: 'bg-amber-400/20 text-[#fde68a] border-amber-300/50',
     accentHex: '#fbbf24',
-    perks: ['Рейкбек 5.5% со ставок', 'Золотой бейдж лидера', 'Бонус 130–260 ★ каждый час'],
+    perks: ['Рейкбек 5.5% со ставок', 'Золотой бейдж лидера', 'Ускоренная проверка заявок'],
   },
   {
     id: 'gold-3',
@@ -346,10 +346,10 @@ export const RANK_LADDER: RankLevel[] = [
     vouchersUnlocked: true,
     vipSupport: false,
     priorityWithdraw: true,
-    frameCls: 'border-yellow-300 ring-2 ring-yellow-300/50 shadow-[0_0_32px_rgba(250,204,21,0.34)]',
+    frameCls: 'border-yellow-300 ring-2 ring-yellow-300/50',
     badgeCls: 'bg-yellow-500/20 text-yellow-200 border-yellow-300/55',
     accentHex: '#facc15',
-    perks: ['Рейкбек 6% со ставок', 'Приоритетная очередь', 'Бонус 150–300 ★ каждый час'],
+    perks: ['Рейкбек 6% со ставок', 'Приоритетная очередь', 'Расширенные лимиты'],
   },
   {
     id: 'diamond-1',
@@ -664,12 +664,12 @@ export const SUPPORT_FAQ: Array<{q: string; a: string; category: string}> = [
   {
     category: 'Рейтинг',
     q: 'Как считается рейтинг лидеров?',
-    a: 'В таблице лидеров Vortex Stars учитывается только реальный оборот ставок игроков (общий и в PVP). Никаких накрученных или случайных профилей — каждая ваша ставка сразу поднимает ваш результат.',
+    a: 'В таблице лидеров Vortex Bet учитывается только реальный оборот ставок игроков (общий и в PVP). Никаких накрученных или случайных профилей — каждая ваша ставка сразу поднимает ваш результат.',
   },
   {
     category: 'Баланс',
     q: 'Как работает баланс Stars?',
-    a: 'Все ставки, кейсы и выигрыши используют виртуальные Stars. Пополняйте баланс в окне кошелька, забирайте почасовой бонус и получайте рейкбек 2% с каждой ставки.',
+    a: 'Пополняйте баланс через Telegram Stars, TON или оператора в поддержке и получайте рейкбек от 2% с каждой ставки.',
   },
   {
     category: 'Игры',
@@ -691,7 +691,7 @@ export const SUPPORT_FAQ: Array<{q: string; a: string; category: string}> = [
 export const OPERATOR_MACROS: Array<{label: string; text: string}> = [
   {
     label: 'Приветствие',
-    text: 'Здравствуйте! Команда Vortex Stars приняла ваше обращение и уже проверяет детали.',
+    text: 'Здравствуйте! Команда Vortex Bet приняла ваше обращение и уже проверяет детали.',
   },
   {
     label: 'Оборот проверен',
@@ -705,6 +705,14 @@ export const OPERATOR_MACROS: Array<{label: string; text: string}> = [
     label: 'Закрытие',
     text: 'Рады были помочь! Если появятся новые вопросы, создайте новое обращение в разделе Поддержка.',
   },
+];
+
+export const WITHDRAWAL_REJECT_TEMPLATES: string[] = [
+  'Некорректный TON-адрес или @username',
+  'Не пройдена проверка антифрода / мультиаккаунт',
+  'Недостаточный игровой оборот для вывода',
+  'Нарушение условий реферальной программы',
+  'Техническая ошибка — оформите заявку заново',
 ];
 
 export const INITIAL_TICKETS: SupportTicket[] = [

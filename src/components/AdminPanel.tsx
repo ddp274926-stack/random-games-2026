@@ -54,6 +54,7 @@ import {
   PERMISSION_LABELS,
   ROLE_META,
   SUPPORT_CATEGORIES,
+  WITHDRAWAL_REJECT_TEMPLATES,
 } from '../data/catalog';
 import {formatStars, round2} from '../store/useGameStore';
 import type {
@@ -125,7 +126,7 @@ interface AdminPanelProps {
   onGrantBonus: (ticketId: string, amount: number) => void;
   onMarkTicketRead: (ticketId: string, asAgent: boolean) => void;
   onApproveWithdrawal: (id: string) => void;
-  onRejectWithdrawal: (id: string) => void;
+  onRejectWithdrawal: (id: string, reason: string) => void;
   onCreateBanner: (payload: {
     title: string;
     subtitle: string;
@@ -274,8 +275,11 @@ export function AdminPanel({
   const [deltaReason, setDeltaReason] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
 
-  // Withdrawals filter
+  // Withdrawals filter & rejection reason templates
   const [wdFilter, setWdFilter] = useState<'all' | WithdrawalStatus>('all');
+  const [rejectingWdId, setRejectingWdId] = useState<string | null>(null);
+  const [rejectReasonDraft, setRejectReasonDraft] = useState('');
+  const [rejectReasonError, setRejectReasonError] = useState('');
 
   // Banner creator form (Owner)
   const [bnTitle, setBnTitle] = useState('');
@@ -537,7 +541,7 @@ export function AdminPanel({
       }
       setBotWebhookNotice({
         tone: 'ok',
-        text: `Бот подключён к ${data.appUrl || window.location.origin}! При нажатии /start отправляется текст Random Games и кнопка «🎮 Играть».`,
+        text: `Бот подключён к ${data.appUrl || window.location.origin}! При нажатии /start сразу отправляется текст Vortex Bet и кнопка «🎮 Играть».`,
       });
     } catch {
       setBotWebhookNotice({tone: 'err', text: 'Ошибка соединения при активации бота.'});
@@ -677,17 +681,17 @@ export function AdminPanel({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="rounded-3xl bg-gradient-to-r from-[#241c0b] via-[#131a1c] to-[#0e1918] border border-amber-400/25 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-lg sm:text-xl font-extrabold text-white">Админ-панель Vortex Stars</h1>
-            <p className="text-xs text-[#b5c2c5] mt-0.5">
+            <h1 className="text-lg sm:text-xl font-extrabold text-white">Админ-панель Vortex Bet</h1>
+            <p className="text-xs text-[#8f9aa6] mt-0.5">
               Полный контроль: графики, игроки, выводы, тикеты, баннеры и должности
             </p>
-            <p className={`text-[11px] font-semibold mt-1 ${isTelegramApp ? 'text-[#19f0a4]' : 'text-[#8b9a9e]'}`}>
+            <p className={`text-[11px] font-semibold mt-1 ${isTelegramApp ? 'text-[#16d88e]' : 'text-[#8f9aa6]'}`}>
               {isTelegramApp ? 'Telegram Mini App: подключён' : 'Браузерный режим'}
             </p>
           </div>
@@ -1186,58 +1190,147 @@ export function AdminPanel({
                         hour: '2-digit',
                         minute: '2-digit',
                       });
+                      const isRejecting = rejectingWdId === wd.id && wd.status === 'pending';
                       return (
                         <div
                           key={wd.id}
-                          className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-3.5 sm:p-4 space-y-3"
                         >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-mono-num font-bold text-white">{wd.id}</span>
-                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-[10px] font-extrabold text-sky-300">
-                                {wd.method}
-                              </span>
-                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>
-                                {st.label}
-                              </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-mono-num font-bold text-white">{wd.id}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-[10px] font-extrabold text-sky-300">
+                                  {wd.method}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>
+                                  {st.label}
+                                </span>
+                              </div>
+                              <p className="text-sm font-bold text-white truncate">
+                                {wd.playerName} <span className="text-[#8b9a9e] font-normal">({wd.playerHandle})</span>
+                              </p>
+                              <p className="text-xs text-[#b5c2c5] truncate">
+                                Реквизиты: <strong className="text-white">{wd.destination}</strong> · {dt}
+                              </p>
+                              {wd.status === 'rejected' && wd.rejectionReason && (
+                                <p className="text-xs text-red-300 break-words pt-0.5">
+                                  Причина отказа: {wd.rejectionReason}
+                                </p>
+                              )}
                             </div>
-                            <p className="text-sm font-bold text-white truncate">
-                              {wd.playerName} <span className="text-[#8b9a9e] font-normal">({wd.playerHandle})</span>
-                            </p>
-                            <p className="text-xs text-[#b5c2c5] truncate">
-                              Реквизиты: <strong className="text-white">{wd.destination}</strong> · {dt}
-                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <div className="mr-1 text-left sm:text-right">
+                                <p className="text-base font-extrabold text-[#f5b935] tabular-nums flex items-center gap-1">
+                                  <StarGlyph className="w-4 h-4" />
+                                  {formatStars(wd.amount)}
+                                </p>
+                                <p className="text-[10px] text-[#8b9a9e]">Stars</p>
+                              </div>
+                              {wd.status === 'pending' && !isRejecting && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectingWdId(null);
+                                      setRejectReasonError('');
+                                      onApproveWithdrawal(wd.id);
+                                    }}
+                                    className="h-9 px-3.5 rounded-xl bg-[#19f0a4]/20 hover:bg-[#19f0a4]/30 border border-[#19f0a4]/40 text-[#19f0a4] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>Одобрить</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectingWdId(wd.id);
+                                      setRejectReasonDraft('');
+                                      setRejectReasonError('');
+                                    }}
+                                    className="h-9 px-3.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Отклонить</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <div className="mr-1 text-left sm:text-right">
-                              <p className="text-base font-extrabold text-[#f5b935] tabular-nums flex items-center gap-1">
-                                <StarGlyph className="w-4 h-4" />
-                                {formatStars(wd.amount)}
-                              </p>
-                              <p className="text-[10px] text-[#8b9a9e]">Stars</p>
+                          {isRejecting && (
+                            <div className="rounded-2xl bg-[#0e1315] border border-red-400/30 p-3 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-extrabold text-red-200">
+                                  Укажите причину отказа для {wd.playerHandle}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRejectingWdId(null);
+                                    setRejectReasonError('');
+                                  }}
+                                  className="text-xs text-[#8b9a9e] hover:text-white cursor-pointer"
+                                >
+                                  Отмена
+                                </button>
+                              </div>
+
+                              <div className="flex flex-wrap gap-1.5">
+                                {WITHDRAWAL_REJECT_TEMPLATES.map((tpl) => (
+                                  <button
+                                    key={tpl}
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectReasonDraft(tpl);
+                                      setRejectReasonError('');
+                                    }}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer text-left ${
+                                      rejectReasonDraft === tpl
+                                        ? 'bg-red-500/25 border-red-400/50 text-white'
+                                        : 'bg-[#161e21] hover:bg-[#1f292e] border-white/[0.08] text-[#b5c2c5]'
+                                    }`}
+                                  >
+                                    {tpl}
+                                  </button>
+                                ))}
+                              </div>
+
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="text"
+                                  value={rejectReasonDraft}
+                                  onChange={(e) => {
+                                    setRejectReasonDraft(e.target.value);
+                                    setRejectReasonError('');
+                                  }}
+                                  placeholder="Или введите свою причину отказа..."
+                                  className="flex-1 h-10 rounded-xl bg-[#161e21] border border-white/[0.1] px-3 text-xs text-white focus:outline-none focus:border-red-400/50"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const clean = rejectReasonDraft.trim();
+                                    if (clean.length < 3) {
+                                      setRejectReasonError('Выберите шаблон или введите причину (минимум 3 символа).');
+                                      return;
+                                    }
+                                    onRejectWithdrawal(wd.id, clean);
+                                    setRejectingWdId(null);
+                                    setRejectReasonDraft('');
+                                    setRejectReasonError('');
+                                  }}
+                                  className="h-10 px-4 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+                                >
+                                  Подтвердить отказ (возврат Stars)
+                                </button>
+                              </div>
+                              {rejectReasonError && (
+                                <p className="text-[11px] text-red-300 font-semibold">{rejectReasonError}</p>
+                              )}
                             </div>
-                            {wd.status === 'pending' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => onApproveWithdrawal(wd.id)}
-                                  className="h-9 px-3.5 rounded-xl bg-[#19f0a4]/20 hover:bg-[#19f0a4]/30 border border-[#19f0a4]/40 text-[#19f0a4] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>Одобрить</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onRejectWithdrawal(wd.id)}
-                                  className="h-9 px-3.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                  <span>Отклонить (возврат Stars)</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
+                          )}
                         </div>
                       );
                     })}

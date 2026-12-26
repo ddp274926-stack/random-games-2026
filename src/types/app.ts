@@ -175,6 +175,7 @@ export interface WithdrawalRequest {
   createdAt: number;
   processedAt?: number;
   processedBy?: string;
+  rejectionReason?: string;
 }
 
 export type BannerTheme = 'emerald' | 'ocean' | 'crimson' | 'amber' | 'violet';
