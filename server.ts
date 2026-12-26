@@ -14,8 +14,29 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
 
+type StaffRole = 'owner' | 'admin' | 'moderator' | 'support' | 'player';
+
+interface ServerStaffMember {
+  id: string;
+  name: string;
+  handle: string;
+  role: 'admin' | 'moderator' | 'support';
+  accessCode: string;
+  createdAt: number;
+  lastLoginAt?: number;
+}
+
 // Admin session storage (in-memory only; Bearer token never persisted in localStorage)
-const adminSessions = new Map<string, {createdAt: number; lastSeenAt: number}>();
+const adminSessions = new Map<
+  string,
+  {
+    role: StaffRole;
+    handle: string;
+    name?: string;
+    createdAt: number;
+    lastSeenAt: number;
+  }
+>();
 let claimedAdminHash: {salt: string; hash: string} | null = null;
 
 // In-memory telemetry & payment logs for Owner DATA section
@@ -84,10 +105,60 @@ interface RuntimeStore {
   broadcasts: ServerBroadcast[];
   telegramUserIds: number[];
   creditedTonTxHashes: string[];
+  staffMembers: ServerStaffMember[];
+  rolePermissions: Record<'admin' | 'moderator' | 'support', string[]>;
 }
 
 const TON_MERCHANT_WALLET = 'UQBYVSiSshxqUjBZw9Eme0gpGyy4L06rYi11H4oDYbS5st1v';
 const creditedTonTxs = new Set<string>();
+
+const DEFAULT_ROLE_PERMS: Record<'admin' | 'moderator' | 'support', string[]> = {
+  admin: [
+    'analytics',
+    'manage_balance',
+    'ban_players',
+    'handle_tickets',
+    'manage_withdrawals',
+    'manage_banners',
+    'manage_vouchers',
+    'manage_games',
+  ],
+  moderator: ['handle_tickets', 'ban_players', 'manage_balance'],
+  support: ['handle_tickets'],
+};
+
+const DEFAULT_STAFF: ServerStaffMember[] = [
+  {
+    id: 'staff-sup-1',
+    name: 'Агент Поддержки',
+    handle: '@support_agent',
+    role: 'support',
+    accessCode: 'SUP-7281',
+    createdAt: Date.now() - 86400000 * 5,
+  },
+  {
+    id: 'staff-mod-1',
+    name: 'Марк Модератор',
+    handle: '@moderator_mark',
+    role: 'moderator',
+    accessCode: 'MOD-3942',
+    createdAt: Date.now() - 86400000 * 10,
+  },
+  {
+    id: 'staff-adm-1',
+    name: 'Главный Администратор',
+    handle: '@chief_admin',
+    role: 'admin',
+    accessCode: 'ADM-5182',
+    createdAt: Date.now() - 86400000 * 20,
+  },
+];
+
+function generateStaffCode(role: 'admin' | 'moderator' | 'support'): string {
+  const prefix = role === 'admin' ? 'ADM' : role === 'moderator' ? 'MOD' : 'SUP';
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${num}`;
+}
 
 function ensureDataDirs() {
   fs.mkdirSync(UPLOADS_DIR, {recursive: true});
@@ -97,7 +168,14 @@ function loadRuntimeStore(): RuntimeStore {
   try {
     ensureDataDirs();
     if (!fs.existsSync(STORE_FILE)) {
-      return {banners: [], broadcasts: [], telegramUserIds: [], creditedTonTxHashes: []};
+      return {
+        banners: [],
+        broadcasts: [],
+        telegramUserIds: [],
+        creditedTonTxHashes: [],
+        staffMembers: [...DEFAULT_STAFF],
+        rolePermissions: {...DEFAULT_ROLE_PERMS},
+      };
     }
     const raw = fs.readFileSync(STORE_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<RuntimeStore>;
@@ -109,14 +187,34 @@ function loadRuntimeStore(): RuntimeStore {
     for (const h of hashes) {
       if (typeof h === 'string' && h) creditedTonTxs.add(h);
     }
+    const staff = Array.isArray(parsed.staffMembers) && parsed.staffMembers.length > 0
+      ? parsed.staffMembers
+      : [...DEFAULT_STAFF];
+    const perms = parsed.rolePermissions && typeof parsed.rolePermissions === 'object'
+      ? {
+          admin: Array.isArray(parsed.rolePermissions.admin) ? parsed.rolePermissions.admin : DEFAULT_ROLE_PERMS.admin,
+          moderator: Array.isArray(parsed.rolePermissions.moderator) ? parsed.rolePermissions.moderator : DEFAULT_ROLE_PERMS.moderator,
+          support: Array.isArray(parsed.rolePermissions.support) ? parsed.rolePermissions.support : DEFAULT_ROLE_PERMS.support,
+        }
+      : {...DEFAULT_ROLE_PERMS};
+
     return {
       banners: Array.isArray(parsed.banners) ? parsed.banners : [],
       broadcasts: Array.isArray(parsed.broadcasts) ? parsed.broadcasts : [],
       telegramUserIds: ids,
       creditedTonTxHashes: hashes,
+      staffMembers: staff,
+      rolePermissions: perms,
     };
   } catch {
-    return {banners: [], broadcasts: [], telegramUserIds: [], creditedTonTxHashes: []};
+    return {
+      banners: [],
+      broadcasts: [],
+      telegramUserIds: [],
+      creditedTonTxHashes: [],
+      staffMembers: [...DEFAULT_STAFF],
+      rolePermissions: {...DEFAULT_ROLE_PERMS},
+    };
   }
 }
 
@@ -192,10 +290,10 @@ function verifyClaimedPasscode(pass: string): boolean {
   return safeCompare(check, claimedAdminHash.hash);
 }
 
-function issueAdminToken(): string {
+function issueAdminToken(role: StaffRole = 'owner', handle = '@owner', name = 'Владелец'): string {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
-  adminSessions.set(token, {createdAt: now, lastSeenAt: now});
+  adminSessions.set(token, {role, handle, name, createdAt: now, lastSeenAt: now});
   return token;
 }
 
@@ -218,7 +316,19 @@ function requireAdmin(req: express.Request, res: express.Response, next: express
     return;
   }
   sess.lastSeenAt = Date.now();
+  (req as any).adminSession = sess;
   next();
+}
+
+function requireOwner(req: express.Request, res: express.Response, next: express.NextFunction) {
+  requireAdmin(req, res, () => {
+    const sess = (req as any).adminSession;
+    if (sess?.role !== 'owner') {
+      res.status(403).json({error: 'Данное действие разрешено только Владельцу платформы.'});
+      return;
+    }
+    next();
+  });
 }
 
 function extractClientIp(req: express.Request): string {
@@ -281,8 +391,15 @@ async function startServer() {
       return;
     }
     claimedAdminHash = hashPasscode(password);
-    const token = issueAdminToken();
-    res.json({ok: true, token});
+    const token = issueAdminToken('owner', '@owner', 'Владелец');
+    res.json({
+      ok: true,
+      token,
+      role: 'owner',
+      handle: '@owner',
+      name: 'Владелец',
+      rolePermissions: runtimeStore.rolePermissions,
+    });
   });
 
   app.post('/api/admin/login', (req, res) => {
@@ -292,14 +409,47 @@ async function startServer() {
       res.status(400).json({error: 'Введите код доступа.'});
       return;
     }
+
+    // 1. Check Owner access
     const envPass = process.env.ADMIN_ACCESS_PASSWORD?.trim();
-    const ok = envPass ? safeCompare(password, envPass) : verifyClaimedPasscode(password);
-    if (!ok) {
-      res.status(403).json({error: 'не бро не сегодня'});
+    const isOwner = envPass ? safeCompare(password, envPass) : verifyClaimedPasscode(password);
+    if (isOwner) {
+      const token = issueAdminToken('owner', '@owner', 'Владелец');
+      res.json({
+        ok: true,
+        token,
+        role: 'owner',
+        handle: '@owner',
+        name: 'Владелец',
+        rolePermissions: runtimeStore.rolePermissions,
+      });
       return;
     }
-    const token = issueAdminToken();
-    res.json({ok: true, token});
+
+    // 2. Check Staff personal access code (e.g., SUP-7281, MOD-3942, ADM-5182)
+    const upper = password.toUpperCase().replace(/\s+/g, '-');
+    const upperNoDash = upper.replace(/-/g, '');
+    const staff = runtimeStore.staffMembers.find((s) => {
+      const sCode = s.accessCode.toUpperCase();
+      return sCode === upper || sCode.replace(/-/g, '') === upperNoDash;
+    });
+
+    if (staff) {
+      staff.lastLoginAt = Date.now();
+      saveRuntimeStore();
+      const token = issueAdminToken(staff.role, staff.handle, staff.name);
+      res.json({
+        ok: true,
+        token,
+        role: staff.role,
+        handle: staff.handle,
+        name: staff.name,
+        rolePermissions: runtimeStore.rolePermissions,
+      });
+      return;
+    }
+
+    res.status(403).json({error: 'Неверный код доступа или персональный код сотрудника.'});
   });
 
   app.post('/api/admin/logout', (req, res) => {
@@ -310,49 +460,95 @@ async function startServer() {
     res.json({ok: true});
   });
 
-  /* ---------- Telegram Stars Invoice & Webhook ---------- */
-  app.post('/api/telegram/create-invoice', async (req, res) => {
-    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-    if (!token) {
-      res.status(503).json({
-        configured: false,
-        error: 'TELEGRAM_BOT_TOKEN не задан в Settings → Secrets.',
-      });
-      return;
-    }
-
-    const amount = Math.floor(Number(req.body?.amount) || 0);
-    if (!Number.isFinite(amount) || amount < 1 || amount > 100000) {
-      res.status(400).json({error: 'Некорректная сумма (от 1 до 100 000 Stars).'});
-      return;
-    }
-
-    const handle = typeof req.body?.handle === 'string' ? req.body.handle.slice(0, 64) : 'player';
-    const tgUserId = Number.isFinite(Number(req.body?.tgUserId)) ? Number(req.body.tgUserId) : null;
-    const payload = `vs_${tgUserId ?? 'web'}_${Date.now()}_${amount}`;
-
-    try {
-      const tgResp = await fetch(`https://api.telegram.org/bot${token}/createInvoiceLink`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          title: 'Пополнение Vortex Stars',
-          description: `Пакет ${amount} Stars для ${handle}`,
-          payload,
-          currency: 'XTR',
-          prices: [{label: `${amount} Stars`, amount}],
-        }),
-      });
-      const data = (await tgResp.json()) as {ok?: boolean; result?: string; description?: string};
-      if (!tgResp.ok || !data.ok || !data.result) {
-        res.status(502).json({error: data.description || 'Telegram Bot API отклонил создание счёта.'});
-        return;
-      }
-      res.json({ok: true, invoiceUrl: data.result, payload});
-    } catch {
-      res.status(502).json({error: 'Ошибка соединения с Telegram Bot API.'});
-    }
+  /* ---------- Staff Members & Personal Access Codes API ---------- */
+  app.get('/api/admin/staff', requireAdmin, (req, res) => {
+    const sess = (req as any).adminSession;
+    const isOwner = sess?.role === 'owner';
+    const list = runtimeStore.staffMembers.map((s) => ({
+      ...s,
+      accessCode: isOwner || s.handle.toLowerCase() === sess?.handle?.toLowerCase() ? s.accessCode : '***-****',
+    }));
+    res.json({
+      ok: true,
+      staff: list,
+      isOwner,
+      rolePermissions: runtimeStore.rolePermissions,
+    });
   });
+
+  app.post('/api/admin/staff', requireOwner, (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+    const rawHandle = typeof req.body?.handle === 'string' ? req.body.handle.trim().slice(0, 64) : '';
+    const handle = rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`;
+    const role = (['admin', 'moderator', 'support'] as const).includes(req.body?.role)
+      ? (req.body.role as 'admin' | 'moderator' | 'support')
+      : 'support';
+
+    if (!name || handle.length < 2) {
+      res.status(400).json({error: 'Укажите имя и Telegram @username сотрудника.'});
+      return;
+    }
+
+    const existing = runtimeStore.staffMembers.find(
+      (s) => s.handle.toLowerCase() === handle.toLowerCase()
+    );
+    if (existing) {
+      existing.name = name;
+      existing.role = role;
+      if (typeof req.body?.accessCode === 'string' && req.body.accessCode.trim()) {
+        existing.accessCode = req.body.accessCode.trim().toUpperCase();
+      }
+      saveRuntimeStore();
+      res.json({ok: true, staffMember: existing, updated: true});
+      return;
+    }
+
+    const newStaff: ServerStaffMember = {
+      id: `staff-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      handle,
+      role,
+      accessCode: generateStaffCode(role),
+      createdAt: Date.now(),
+    };
+
+    runtimeStore.staffMembers.unshift(newStaff);
+    saveRuntimeStore();
+    res.json({ok: true, staffMember: newStaff, created: true});
+  });
+
+  app.post('/api/admin/staff/:id/regenerate-code', requireOwner, (req, res) => {
+    const id = String(req.params.id || '');
+    const staff = runtimeStore.staffMembers.find((s) => s.id === id);
+    if (!staff) {
+      res.status(404).json({error: 'Сотрудник не найден.'});
+      return;
+    }
+    staff.accessCode = generateStaffCode(staff.role);
+    saveRuntimeStore();
+    res.json({ok: true, staffMember: staff, newCode: staff.accessCode});
+  });
+
+  app.delete('/api/admin/staff/:id', requireOwner, (req, res) => {
+    const id = String(req.params.id || '');
+    runtimeStore.staffMembers = runtimeStore.staffMembers.filter((s) => s.id !== id);
+    saveRuntimeStore();
+    res.json({ok: true});
+  });
+
+  app.post('/api/admin/role-permissions', requireOwner, (req, res) => {
+    const role = req.body?.role;
+    const perms = req.body?.permissions;
+    if ((role === 'admin' || role === 'moderator' || role === 'support') && Array.isArray(perms)) {
+      runtimeStore.rolePermissions[role] = perms.map((p: any) => String(p));
+      saveRuntimeStore();
+      res.json({ok: true, rolePermissions: runtimeStore.rolePermissions});
+      return;
+    }
+    res.status(400).json({error: 'Некорректные параметры матрицы прав.'});
+  });
+
+
 
   app.post('/api/telegram/webhook', async (req, res) => {
     const token = process.env.TELEGRAM_BOT_TOKEN?.trim();

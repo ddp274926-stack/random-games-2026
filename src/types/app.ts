@@ -159,6 +159,16 @@ export type PermissionKey =
   | 'view_data'
   | 'assign_roles';
 
+export interface StaffMember {
+  id: string;
+  name: string;
+  handle: string;
+  role: 'admin' | 'moderator' | 'support';
+  accessCode: string;
+  createdAt: number;
+  lastLoginAt?: number;
+}
+
 export type PaymentMethod = 'TON' | 'STARS';
 
 export type WithdrawalStatus = 'pending' | 'approved' | 'rejected';
