@@ -1,0 +1,6 @@
+{
+  "name": "Random Games",
+  "description": "Игровой портал Stars в стиле Telegram Mini App с режимами Ракетка, MineSlot, Кирка, Апгрейдер, кейсами, лидерами, рефералами и встроенной системой поддержки.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

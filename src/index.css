@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #06090a;
+  --bg-surface: #101618;
+  --bg-surface-2: #161e21;
+  --bg-surface-hover: #1d272b;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f2f7f5;
+  --text-muted: #8b9a9e;
+  --accent-emerald: #19f0a4;
+  --accent-emerald-deep: #0cb87d;
+  --accent-teal: #2dd4bf;
+  --accent-gold: #f5b935;
+  --accent-ton: #29a3f2;
+  --accent-danger: #ef4444;
+  --font-display: 'Unbounded', system-ui, sans-serif;
+  --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-body);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Ambient radial obsidian-emerald canvas */
+.vs-ambient-top {
+  background:
+    radial-gradient(ellipse 75% 48% at 50% -12%, rgba(25, 240, 164, 0.16), transparent 72%),
+    radial-gradient(ellipse 40% 35% at 88% 12%, rgba(45, 212, 191, 0.08), transparent 70%),
+    var(--bg-canvas);
+}
+
+.vs-splash-bg {
+  background:
+    radial-gradient(circle at 50% 44%, rgba(25, 240, 164, 0.28) 0%, rgba(8, 42, 33, 0.88) 46%, #050909 100%);
+}
+
+/* Subtle aurora drift for Crash sky */
+@keyframes auroraDrift {
+  0%,
+  100% {
+    transform: translateX(-4%) scaleY(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(4%) scaleY(1.14);
+    opacity: 0.96;
+  }
+}
+
+.animate-aurora {
+  animation: auroraDrift 9s ease-in-out infinite;
+}
+
+@keyframes flamePulse {
+  0%,
+  100% {
+    transform: scaleY(1) scaleX(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scaleY(1.24) scaleX(0.9);
+    opacity: 1;
+  }
+}
+
+.animate-flame {
+  transform-origin: center top;
+  animation: flamePulse 0.16s ease-in-out infinite;
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.2s ease-in-out infinite;
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-120%) skewX(-16deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-16deg);
+  }
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-120%) skewX(-16deg);
+  pointer-events: none;
+}
+
+.btn-shimmer:hover::after {
+  animation: shimmerSweep 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes bulbTwinkle {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-bulb-1 {
+  animation: bulbTwinkle 2.6s ease-in-out infinite;
+}
+.animate-bulb-2 {
+  animation: bulbTwinkle 3.1s ease-in-out 0.9s infinite;
+}
+.animate-bulb-3 {
+  animation: bulbTwinkle 2.8s ease-in-out 1.7s infinite;
+}
+
+@keyframes liveMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-live-marquee {
+  display: flex;
+  width: max-content;
+  animation: liveMarquee 32s linear infinite;
+  will-change: transform;
+}
+
+.animate-live-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora,
+  .animate-flame,
+  .animate-float-slow,
+  .animate-bulb-1,
+  .animate-bulb-2,
+  .animate-bulb-3,
+  .animate-live-marquee {
+    animation: none;
+  }
+  .btn-shimmer:hover::after {
+    animation: none;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.emerald-cta {
+  background: linear-gradient(100deg, #0cd48f 0%, #24f5a8 52%, #19dba0 100%);
+  color: #041911;
+  box-shadow: 0 10px 26px -10px rgba(25, 240, 164, 0.5);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms ease, box-shadow 160ms ease;
+}
+
+.emerald-cta:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 12px 30px -8px rgba(25, 240, 164, 0.62);
+}
+
+.emerald-cta:active:not(:disabled) {
+  transform: scale(0.97);
+}
