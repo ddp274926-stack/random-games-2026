@@ -336,7 +336,7 @@ async function startServer() {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
-          title: 'Пополнение Vortex Bet',
+          title: 'Пополнение Vortex Stars',
           description: `Пакет ${amount} Stars для ${handle}`,
           payload,
           currency: 'XTR',
@@ -352,11 +352,6 @@ async function startServer() {
     } catch {
       res.status(502).json({error: 'Ошибка соединения с Telegram Bot API.'});
     }
-  });
-
-  app.get('/api/health', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({ok: true});
   });
 
   app.post('/api/telegram/webhook', async (req, res) => {
@@ -379,42 +374,33 @@ async function startServer() {
           body: JSON.stringify({pre_checkout_query_id: update.pre_checkout_query.id, ok: true}),
         });
       }
-
-      const msgText = update?.message?.text?.trim() || '';
-      if (msgText.startsWith('/start') && token) {
-        const chatId = update?.message?.chat?.id ?? update?.message?.from?.id;
+      if (update?.message?.from?.id && Number.isFinite(update.message.from.id)) {
+        knownTelegramUsers.add(Number(update.message.from.id));
+        saveRuntimeStore();
+      }
+      if (update?.message?.text && update.message.text.trim().startsWith('/start') && token) {
+        const chatId = update.message.chat?.id ?? update.message.from?.id;
         const fwdHost = req.headers['x-forwarded-host'];
         const host = typeof fwdHost === 'string' && fwdHost ? fwdHost.split(',')[0].trim() : req.headers.host;
         const miniAppUrl =
           process.env.APP_URL?.trim() ||
           (host ? `https://${host}` : 'https://ais-pre-zaz4ixjipwi5lhfodlngjj-604394960800.asia-east1.run.app');
         if (chatId) {
-          void fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
               chat_id: chatId,
               text:
-                '🎁💎 Vortex Bet — NFT-подарки за игру!\n\n' +
+                '🎁💎 Random Games — NFT-подарки за игру!\n\n' +
                 'Каждые 24 часа — бесплатный кейс. Внутри: ракетка, мины, плинко, PvP-колесо, хоккей и кирка.',
               reply_markup: {
                 inline_keyboard: [[{text: '🎮 Играть', web_app: {url: miniAppUrl}}]],
               },
             }),
-          }).catch(() => {});
+          });
         }
       }
-
-      res.json({ok: true});
-
-      if (update?.message?.from?.id && Number.isFinite(update.message.from.id)) {
-        const uid = Number(update.message.from.id);
-        if (!knownTelegramUsers.has(uid)) {
-          knownTelegramUsers.add(uid);
-          saveRuntimeStore();
-        }
-      }
-
       if (update?.message?.successful_payment) {
         const pay = update.message.successful_payment;
         recentPayments.unshift({
@@ -428,8 +414,9 @@ async function startServer() {
         if (recentPayments.length > 100) recentPayments.length = 100;
       }
     } catch {
-      if (!res.headersSent) res.json({ok: true});
+      // Acknowledge webhook so Telegram doesn't flood retries
     }
+    res.json({ok: true});
   });
 
   app.post('/api/admin/telegram-webhook', requireAdmin, async (req, res) => {
@@ -788,12 +775,9 @@ async function startServer() {
 
   app.post('/api/admin/ai-insights', requireAdmin, async (req, res) => {
     const ai = getGeminiClient();
-    const groqKey = process.env.GROQ_API_KEY?.trim();
-    const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
-    if (!ai && !groqKey && !openRouterKey) {
+    if (!ai) {
       res.status(503).json({
-        error:
-          'Задайте GEMINI_API_KEY (aistudio.google.com/apikey) или бесплатный GROQ_API_KEY (console.groq.com/keys) в переменных окружения.',
+        error: 'GEMINI_API_KEY не настроен в Settings → Secrets.',
       });
       return;
     }
@@ -833,86 +817,50 @@ async function startServer() {
       return;
     }
 
-    const systemPrompt =
-      'Ты — аналитический ИИ-советник владельца платформы Vortex Bet. Пиши строго по-русски, кратко и по делу. ' +
-      'Верни строго валидный JSON с ключами: summary (1-2 предложения), alerts (массив объектов {severity: "high"|"medium"|"low", title, detail}), ' +
-      'recommendations (массив 3-5 строк-шагов для роста, баланса игр и улучшения работы команды), ' +
-      'adminEfficiencyNote (оценка действий админов по логам аудита). Ничего не придумывай сверх данных.';
-
     try {
-      let raw = '{}';
-
-      if (ai) {
-        const interaction = await ai.interactions.create({
-          model: 'gemini-helium',
-          store: false,
-          generation_config: {
-            thinking_level: 'minimal',
-          },
-          system_instruction: systemPrompt,
-          input: snapshotJson,
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: {
-              type: 'object',
-              properties: {
-                summary: {type: 'string'},
-                alerts: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      severity: {type: 'string'},
-                      title: {type: 'string'},
-                      detail: {type: 'string'},
-                    },
-                    required: ['severity', 'title', 'detail'],
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
+        system_instruction:
+          'Ты — аналитический ИИ-советник владельца платформы Vortex Stars. Пиши строго по-русски, кратко и по делу. ' +
+          'Верни JSON строго по схеме: summary (1-2 предложения), alerts (массив предупреждений о рисках/обходе рефералок/работе админов), ' +
+          'recommendations (3-5 конкретных шагов для роста, баланса игр и улучшения работы команды), ' +
+          'adminEfficiencyNote (оценка действий админов по логам аудита). Ничего не придумывай сверх данных.',
+        input: snapshotJson,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              summary: {type: 'string'},
+              alerts: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    severity: {type: 'string'},
+                    title: {type: 'string'},
+                    detail: {type: 'string'},
                   },
+                  required: ['severity', 'title', 'detail'],
                 },
-                recommendations: {
-                  type: 'array',
-                  items: {type: 'string'},
-                },
-                adminEfficiencyNote: {type: 'string'},
               },
-              required: ['summary', 'alerts', 'recommendations', 'adminEfficiencyNote'],
+              recommendations: {
+                type: 'array',
+                items: {type: 'string'},
+              },
+              adminEfficiencyNote: {type: 'string'},
             },
+            required: ['summary', 'alerts', 'recommendations', 'adminEfficiencyNote'],
           },
-        });
-        raw = interaction.output_text?.trim() || '{}';
-      } else {
-        const endpoint = groqKey
-          ? 'https://api.groq.com/openai/v1/chat/completions'
-          : 'https://openrouter.ai/api/v1/chat/completions';
-        const apiKey = groqKey || openRouterKey!;
-        const model = groqKey ? 'llama-3.3-70b-versatile' : 'meta-llama/llama-3.3-70b-instruct:free';
-        const aiResp = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            response_format: {type: 'json_object'},
-            messages: [
-              {role: 'system', content: systemPrompt},
-              {role: 'user', content: snapshotJson},
-            ],
-          }),
-        });
-        const aiData = (await aiResp.json().catch(() => ({}))) as {
-          choices?: Array<{message?: {content?: string}}>;
-          error?: {message?: string};
-        };
-        if (!aiResp.ok) {
-          throw new Error(aiData.error?.message || `AI API HTTP ${aiResp.status}`);
-        }
-        raw = aiData.choices?.[0]?.message?.content?.trim() || '{}';
-      }
+        },
+      });
 
+      const raw = interaction.output_text?.trim() || '{}';
       const parsed = JSON.parse(raw) as {
         summary?: string;
         alerts?: Array<{severity: string; title: string; detail: string}>;
@@ -928,7 +876,7 @@ async function startServer() {
       lastAiCache = {hash: snapshotHash, report, at: Date.now()};
       res.json(report);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Ошибка обращения к AI API.';
+      const message = err instanceof Error ? err.message : 'Ошибка обращения к Gemini API.';
       if (/429|rate|quota|exhausted/i.test(message)) {
         res.status(429).json({
           error: 'Превышен лимит запросов к ИИ. Подождите 30–60 секунд и попробуйте снова.',
@@ -971,7 +919,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Vortex Bet server listening on http://localhost:${PORT}`);
+    console.log(`Vortex Stars server listening on http://localhost:${PORT}`);
   });
 }
 

@@ -175,7 +175,6 @@ export interface WithdrawalRequest {
   createdAt: number;
   processedAt?: number;
   processedBy?: string;
-  rejectionReason?: string;
 }
 
 export type BannerTheme = 'emerald' | 'ocean' | 'crimson' | 'amber' | 'violet';
@@ -214,8 +213,6 @@ export interface RankLevel {
   label: string;
   minXp: number;
   rakebackPct: number;
-  hourlyBonusMin: number;
-  hourlyBonusMax: number;
   vouchersUnlocked: boolean;
   vipSupport: boolean;
   priorityWithdraw: boolean;

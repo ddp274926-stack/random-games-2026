@@ -19,14 +19,21 @@ export function TonGlyph({className = 'w-4 h-4'}: {className?: string}) {
 export function VortexLogoMark({className = 'w-8 h-8'}: {className?: string}) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <rect x="4" y="4" width="56" height="56" rx="14" fill="#131a22" stroke="#16d88e" strokeOpacity="0.45" strokeWidth="2.5" />
+      <defs>
+        <linearGradient id="vsGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#19f0a4" />
+          <stop offset="55%" stopColor="#2dd4bf" />
+          <stop offset="100%" stopColor="#38bdf8" />
+        </linearGradient>
+      </defs>
+      <rect x="4" y="4" width="56" height="56" rx="18" fill="rgba(25,240,164,0.12)" stroke="url(#vsGrad)" strokeWidth="2.5" />
       <path
-        d="M17 21l15 26 15-26h-8.5L32 34.5 25.5 21H17z"
-        fill="#16d88e"
+        d="M17 20l15 27 15-27h-8.5L32 33.5 25.5 20H17z"
+        fill="url(#vsGrad)"
       />
       <path
-        d="M32 10l2.1 4.6 5 .6-3.7 3.4.9 5-4.3-2.5-4.3 2.5.9-5-3.7-3.4 5-.6L32 10z"
-        fill="#f5b935"
+        d="M32 10l2.2 4.8 5.3.6-3.9 3.6 1 5.2-4.6-2.6-4.6 2.6 1-5.2-3.9-3.6 5.3-.6L32 10z"
+        fill="#f5c542"
       />
     </svg>
   );

@@ -85,8 +85,8 @@ function getTelegramUser(): TelegramUserData | null {
     tg.ready?.();
     tg.expand?.();
     if (supportsTelegramMethod(tg, '6.1')) {
-      tg.setHeaderColor?.('#0b0d11');
-      tg.setBackgroundColor?.('#0b0d11');
+      tg.setHeaderColor?.('#070b0d');
+      tg.setBackgroundColor?.('#06090a');
     }
     return tg.initDataUnsafe?.user ?? null;
   } catch {
@@ -97,6 +97,8 @@ function getTelegramUser(): TelegramUserData | null {
 export interface PersistedState {
   balance: number;
   xp: number;
+  streakDays: number;
+  lastStreakClaimDate: string;
   rakeback: number;
   bestWin: number;
   winsCount: number;
@@ -115,6 +117,7 @@ export interface PersistedState {
   userHandle: string;
   daysWithUs: number;
   lastDailyCaseAt: number;
+  claimedCalendarDays: number[];
   soundEnabled: boolean;
   garlandEnabled: boolean;
   inventory: OwnedGift[];
@@ -156,6 +159,8 @@ function makeInitialState(): PersistedState {
   return {
     balance: 0,
     xp: 0,
+    streakDays: 0,
+    lastStreakClaimDate: '',
     rakeback: 0,
     bestWin: 0,
     winsCount: 0,
@@ -174,8 +179,9 @@ function makeInitialState(): PersistedState {
     userHandle: '@player',
     daysWithUs: 1,
     lastDailyCaseAt: 0,
+    claimedCalendarDays: [],
     soundEnabled: true,
-    garlandEnabled: false,
+    garlandEnabled: true,
     inventory: [],
     transactions: [],
     withdrawals: [],
@@ -261,6 +267,8 @@ function loadState(): PersistedState {
       ...parsed,
       transactions: dedupedTransactions,
       xp: typeof parsed.xp === 'number' ? parsed.xp : Math.round(parsed.totalTurnover || base.xp),
+      streakDays: typeof parsed.streakDays === 'number' ? parsed.streakDays : base.streakDays,
+      lastStreakClaimDate: typeof parsed.lastStreakClaimDate === 'string' ? parsed.lastStreakClaimDate : '',
       players: parsed.players?.length ? parsed.players : base.players,
       gameStats: parsed.gameStats?.length ? parsed.gameStats : base.gameStats,
       auditLogs: parsed.auditLogs?.length ? parsed.auditLogs : base.auditLogs,
@@ -471,7 +479,8 @@ export function useGameStore() {
       setState((prev) => {
         if (prev.balance < clean) return prev;
         const rank = getRankForXp(prev.xp);
-        const gainedXp = Math.max(1, Math.round(clean));
+        const streakMult = 1 + Math.min(prev.streakDays, 5) * 0.05;
+        const gainedXp = Math.max(1, Math.round(clean * streakMult));
         const nextXp = prev.xp + gainedXp;
         const nextBalance = round2(prev.balance - clean);
         const nextTurnover = round2(prev.totalTurnover + clean);
@@ -634,6 +643,34 @@ export function useGameStore() {
       };
     });
     showToast('Рейкбек зачислен на баланс', 'emerald');
+  }, [showToast]);
+
+  /* Daily Streak Bonus */
+  const claimStreakBonus = useCallback(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (stateRef.current.lastStreakClaimDate === today) {
+      showToast('Стрик-бонус за сегодня уже получен', 'gold');
+      return false;
+    }
+    const nextStreak = stateRef.current.streakDays + 1;
+    const rewardStars = Math.min(250, 25 + nextStreak * 15);
+    const bonusXp = 40 + nextStreak * 10;
+    setState((prev) => {
+      const nextBalance = round2(prev.balance + rewardStars);
+      return {
+        ...prev,
+        balance: nextBalance,
+        xp: prev.xp + bonusXp,
+        streakDays: nextStreak,
+        lastStreakClaimDate: today,
+        totalActions: prev.totalActions + 1,
+        depositsCount: prev.depositsCount + 1,
+        players: syncSelfPlayer(prev, {balance: nextBalance}),
+        transactions: addTx(prev, 'bonus', `Серия входов · День ${nextStreak}`, `+${bonusXp} XP к рангу`, rewardStars),
+      };
+    });
+    showToast(`День ${nextStreak}: +${rewardStars} Stars и +${bonusXp} XP!`, 'emerald');
+    return true;
   }, [showToast]);
 
   /* Vouchers (Available from Bronze 1+) */
@@ -1029,8 +1066,7 @@ export function useGameStore() {
   );
 
   const rejectWithdrawal = useCallback(
-    (id: string, reason = 'Причина не указана') => {
-      const cleanReason = reason.trim().slice(0, 220) || 'Причина не указана';
+    (id: string) => {
       setState((prev) => {
         const target = prev.withdrawals.find((w) => w.id === id);
         if (!target || target.status !== 'pending') return prev;
@@ -1040,25 +1076,13 @@ export function useGameStore() {
           ...prev,
           balance: nextBalance,
           withdrawals: prev.withdrawals.map((w) =>
-            w.id === id
-              ? {
-                  ...w,
-                  status: 'rejected',
-                  processedAt: Date.now(),
-                  processedBy: prev.userHandle,
-                  rejectionReason: cleanReason,
-                }
-              : w
+            w.id === id ? {...w, status: 'rejected', processedAt: Date.now(), processedBy: prev.userHandle} : w
           ),
           players: isSelf ? syncSelfPlayer(prev, {balance: nextBalance}) : prev.players,
           transactions: isSelf
-            ? addTx(prev, 'bonus', `Возврат вывода ${id}`, `Отклонён: ${cleanReason}`, target.amount)
+            ? addTx(prev, 'bonus', `Возврат вывода ${id}`, 'Отклонён администратором', target.amount)
             : prev.transactions,
-          auditLogs: pushAudit(
-            prev,
-            `Отклонён вывод ${id} (возврат ${formatStars(target.amount)} Stars · ${cleanReason})`,
-            target.playerHandle
-          ),
+          auditLogs: pushAudit(prev, `Отклонён вывод ${id} (возврат ${formatStars(target.amount)} Stars)`, target.playerHandle),
         };
       });
       showToast(`Вывод ${id} отклонён, Stars возвращены`, 'gold');
@@ -1117,6 +1141,26 @@ export function useGameStore() {
         };
       });
       showToast('Баннер удалён', 'gold');
+    },
+    [showToast]
+  );
+
+  const claimCalendarDay = useCallback(
+    (day: number, reward: number) => {
+      setState((prev) => {
+        if (prev.claimedCalendarDays.includes(day)) return prev;
+        const nextBalance = round2(prev.balance + reward);
+        return {
+          ...prev,
+          balance: nextBalance,
+          claimedCalendarDays: [...prev.claimedCalendarDays, day],
+          totalActions: prev.totalActions + 1,
+          depositsCount: prev.depositsCount + 1,
+          players: syncSelfPlayer(prev, {balance: nextBalance}),
+          transactions: addTx(prev, 'bonus', 'Календарь сезона', `День ${day}`, reward),
+        };
+      });
+      showToast(`День ${day}: +${reward} Stars`, 'gold');
     },
     [showToast]
   );
@@ -1660,6 +1704,7 @@ export function useGameStore() {
     sellGift,
     toggleGiftLock,
     claimRakeback,
+    claimStreakBonus,
     redeemVoucher,
     createVoucher,
     toggleVoucher,
@@ -1674,6 +1719,7 @@ export function useGameStore() {
     createBanner,
     toggleBanner,
     deleteBanner,
+    claimCalendarDay,
     markDailyCaseOpened,
     connectWallet,
     disconnectWallet,

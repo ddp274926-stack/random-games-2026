@@ -189,72 +189,74 @@ export function ProfileView({
         <h1 className="font-display text-xl font-extrabold text-white mt-3">{userName}</h1>
         <p className="text-sm text-[#8b9a9e] flex flex-wrap items-center justify-center gap-2 mt-1">
           <span>{userHandle}</span>
-          <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold inline-flex items-center gap-1 ${rank.badgeCls}`}>
+          <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1 ${rank.badgeCls}`}>
             <Crown className="w-3 h-3" />
             {rank.label}
           </span>
-          <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${roleInfo.badgeCls}`}>
+          <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${roleInfo.badgeCls}`}>
             {roleInfo.label}
           </span>
         </p>
         {isTelegramApp && tgUserId ? (
-          <p className="text-[11px] text-[#16d88e]/85 mt-1 font-mono-num">
+          <p className="text-[11px] text-[#19f0a4]/85 mt-1 font-mono-num">
             Telegram Mini App · ID {tgUserId}
           </p>
         ) : null}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4 mt-5 w-full max-w-lg">
           <div>
-            <p className="text-xl font-extrabold text-[#16d88e] tabular-nums">{formatStars(totalTurnover)}</p>
-            <p className="text-xs text-[#8b95a5]">Оборот Stars</p>
+            <p className="text-xl font-extrabold text-[#19f0a4] tabular-nums">{formatStars(totalTurnover)}</p>
+            <p className="text-xs text-[#8b9a9e]">Оборот Stars</p>
           </div>
           <div>
             <p className="text-xl font-extrabold text-white tabular-nums">{winsCount}</p>
-            <p className="text-xs text-[#8b95a5]">Побед</p>
+            <p className="text-xs text-[#8b9a9e]">Побед</p>
           </div>
           <div>
             <p className="text-xl font-extrabold text-white tabular-nums">{daysWithUs}</p>
-            <p className="text-xs text-[#8b95a5]">Дней с нами</p>
+            <p className="text-xs text-[#8b9a9e]">Дней с нами</p>
           </div>
           <div>
             <p className="text-xl font-extrabold text-white tabular-nums flex items-center justify-center gap-1">
               <StarGlyph className="w-4 h-4 text-[#f5b935]" />
               {formatStars(bestWin)}
             </p>
-            <p className="text-xs text-[#8b95a5]">Лучший выигрыш</p>
+            <p className="text-xs text-[#8b9a9e]">Лучший выигрыш</p>
           </div>
         </div>
       </div>
 
       {/* Action Buttons */}
       <div className="grid grid-cols-2 gap-2.5">
-        <button
+        <motion.button
           type="button"
+          whileTap={{scale: 0.97}}
           onClick={() => setShowGiveaway(true)}
-          className="h-11 rounded-xl bg-[#f5b935] hover:bg-[#f7c552] text-[#281700] font-extrabold text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+          className="h-12 rounded-2xl bg-gradient-to-r from-[#f6be3c] to-[#f1a429] text-[#281700] font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <span>Создать розыгрыш</span>
           <StarGlyph className="w-3.5 h-3.5" />
           <span>50</span>
-        </button>
-        <button
+        </motion.button>
+        <motion.button
           type="button"
+          whileTap={{scale: 0.97}}
           onClick={() => setShowWithdraw(true)}
-          className="h-11 rounded-xl bg-[#191f28] hover:bg-[#222a36] border border-white/[0.08] text-white font-bold text-sm active:scale-[0.98] transition-all cursor-pointer"
+          className="h-12 rounded-2xl bg-[#1a2225] hover:bg-[#232d31] text-white font-bold text-sm cursor-pointer"
         >
           Вывести
-        </button>
+        </motion.button>
       </div>
 
       {/* Inventory */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 space-y-3">
+      <section className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Мои подарки</h2>
-          <span className="text-xs text-[#8b95a5]">{inventory.length} шт.</span>
+          <h2 className="text-base font-extrabold text-white">Мои подарки</h2>
+          <span className="text-xs text-[#8b9a9e]">{inventory.length} шт.</span>
         </div>
 
         {inventory.length === 0 ? (
-          <p className="text-sm text-[#8b95a5] py-4 text-center">
+          <p className="text-sm text-[#8b9a9e] py-4 text-center">
             Инвентарь пуст — откройте кейс или сыграйте в Апгрейдер.
           </p>
         ) : (
@@ -318,14 +320,14 @@ export function ProfileView({
           <button
             type="button"
             onClick={onOpenCases}
-            className="h-10 rounded-xl emerald-cta text-sm font-extrabold cursor-pointer"
+            className="btn-shimmer h-11 rounded-2xl emerald-cta text-sm font-extrabold cursor-pointer"
           >
             Пополнить подарки
           </button>
           <button
             type="button"
             onClick={onOpenCases}
-            className="h-10 rounded-xl bg-[#191f28] hover:bg-[#222a36] border border-white/[0.08] text-sm font-bold text-white cursor-pointer"
+            className="h-11 rounded-2xl bg-[#1c2427] hover:bg-[#263034] text-sm font-bold text-white cursor-pointer"
           >
             Оценить подарок
           </button>
@@ -333,22 +335,22 @@ export function ProfileView({
       </section>
 
       {/* Rank Progress & Perks Card (Bronze 1 → Diamond 3) */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 space-y-3">
+      <section className="rounded-3xl bg-[#101618] border border-white/[0.08] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${rank.badgeCls}`}>
+            <span className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${rank.badgeCls}`}>
               <Crown className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <h2 className="text-base font-extrabold text-white flex items-center gap-2">
                 <span>{rank.label}</span>
                 {rank.vipSupport && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-300/35 text-[10px] font-extrabold text-cyan-200">
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/45 text-[10px] font-extrabold text-cyan-200">
                     VIP
                   </span>
                 )}
               </h2>
-              <p className="text-xs text-[#8b95a5] font-mono-num">
+              <p className="text-xs text-[#8b9a9e] font-mono-num">
                 {nextRank
                   ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP до «${nextRank.label}»`
                   : `${formatStars(xp)} XP · Максимальный уровень`}
@@ -358,16 +360,16 @@ export function ProfileView({
           <button
             type="button"
             onClick={() => setShowRanks(true)}
-            className="h-9 px-3 rounded-xl bg-[#191f28] hover:bg-[#222a36] border border-white/[0.08] text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             Все ранги →
           </button>
         </div>
 
-        <div className="h-2 rounded-sm bg-white/[0.07] overflow-hidden">
+        <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
           <div
-            className="h-full rounded-sm transition-all duration-500"
-            style={{width: `${xpProgress}%`, backgroundColor: rank.accentHex || '#16d88e'}}
+            className="h-full rounded-full transition-all duration-500"
+            style={{width: `${xpProgress}%`, background: `linear-gradient(90deg, ${rank.accentHex}, #19f0a4)`}}
           />
         </div>
 
@@ -375,7 +377,7 @@ export function ProfileView({
           {rank.perks.map((perk) => (
             <span
               key={perk}
-              className="px-2.5 py-1 rounded-lg bg-[#191f28] border border-white/[0.05] text-[11px] font-medium text-[#c3cbd7]"
+              className="px-2.5 py-1 rounded-xl bg-white/[0.05] text-[11px] font-semibold text-[#cbd5e1]"
             >
               {perk}
             </span>
@@ -384,13 +386,13 @@ export function ProfileView({
       </section>
 
       {/* Vouchers (Unlocked from Bronze 1) */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 space-y-2.5">
+      <section className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <h2 className="text-base font-extrabold text-white flex items-center gap-2">
             <Ticket className="w-4 h-4 text-[#f5b935]" />
             <span>Активация ваучера</span>
           </h2>
-          <span className="text-[11px] text-[#16d88e] font-semibold">С ранга Бронза 1</span>
+          <span className="text-[11px] text-[#19f0a4] font-semibold">Доступно с Бронза 1</span>
         </div>
         <div className="flex gap-2">
           <input
@@ -398,14 +400,14 @@ export function ProfileView({
             value={voucherInput}
             onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
             placeholder="Код (например, BRONZE100)"
-            className="flex-1 h-10 rounded-xl bg-[#191f28] border border-white/[0.08] px-3.5 text-sm font-mono-num uppercase text-white focus:outline-none focus:border-[#16d88e]/50"
+            className="flex-1 h-11 rounded-2xl bg-[#161e21] border border-white/[0.08] px-3.5 text-sm font-mono-num uppercase text-white focus:outline-none focus:border-[#19f0a4]/50"
           />
           <button
             type="button"
             onClick={() => {
               if (onRedeemVoucher(voucherInput)) setVoucherInput('');
             }}
-            className="h-10 px-4 rounded-xl emerald-cta text-xs font-extrabold shrink-0 cursor-pointer"
+            className="btn-shimmer h-11 px-5 rounded-2xl emerald-cta text-xs font-extrabold shrink-0 cursor-pointer"
           >
             Активировать
           </button>
@@ -413,47 +415,48 @@ export function ProfileView({
       </section>
 
       {/* Rakeback */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 flex items-center justify-between gap-3">
+      <section className="rounded-3xl bg-gradient-to-r from-[#0e2920] to-[#101618] border border-[#19f0a4]/20 p-4 flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-white">Рейкбек {rank.rakebackPct}%</h2>
-          <p className="text-xs text-[#8b95a5] mt-0.5">
+          <h2 className="text-base font-extrabold text-white">Рейкбек {rank.rakebackPct}%</h2>
+          <p className="text-xs text-[#8b9a9e] mt-0.5">
             Накоплено с оборота ({rank.label}):{' '}
-            <strong className="text-[#16d88e] tabular-nums">{formatStars(rakeback)} Stars</strong>
+            <strong className="text-[#19f0a4] tabular-nums">{formatStars(rakeback)} Stars</strong>
           </p>
         </div>
-        <button
+        <motion.button
           type="button"
+          whileTap={{scale: 0.94}}
           disabled={rakeback < 0.1}
           onClick={onClaimRakeback}
-          className="h-10 px-4 rounded-xl emerald-cta text-xs font-extrabold cursor-pointer disabled:opacity-45 shrink-0"
+          className="btn-shimmer h-10 px-5 rounded-full emerald-cta text-xs font-extrabold cursor-pointer disabled:opacity-45 shrink-0"
         >
           Забрать
-        </button>
+        </motion.button>
       </section>
 
       {/* Referrals Card */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 space-y-3">
+      <section className="rounded-3xl bg-gradient-to-br from-[#0e2c22] via-[#121d1a] to-[#0f1618] border border-white/[0.08] p-4 space-y-3">
         <div>
-          <h2 className="text-base font-bold text-white">Реферальная программа</h2>
-          <p className="text-xs text-[#8b95a5] mt-0.5">15% от заработка приложения</p>
+          <h2 className="text-base font-extrabold text-white">Реферальная программа</h2>
+          <p className="text-xs text-[#8b9a9e] mt-0.5">15% от заработка приложения</p>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3">
+          <div className="rounded-2xl bg-black/25 p-3">
             <p className="text-xl font-extrabold text-white tabular-nums">{totalReferrals}</p>
-            <p className="text-xs text-[#8b95a5]">Рефералов</p>
+            <p className="text-xs text-[#8b9a9e]">Рефералов</p>
           </div>
-          <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3">
+          <div className="rounded-2xl bg-black/25 p-3">
             <p className="text-xl font-extrabold text-white tabular-nums flex items-center gap-1">
               {formatStars(totalRefEarned)}
-              <StarGlyph className="w-4 h-4 text-[#f5b935]" />
+              <StarGlyph className="w-4 h-4 text-slate-300" />
             </p>
-            <p className="text-xs text-[#8b95a5]">Stars заработано</p>
+            <p className="text-xs text-[#8b9a9e]">Stars заработано</p>
           </div>
         </div>
         <button
           type="button"
           onClick={onOpenReferrals}
-          className="h-10 px-4 rounded-xl bg-[#16d88e]/12 hover:bg-[#16d88e]/20 border border-[#16d88e]/30 text-sm font-bold text-[#16d88e] inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-10 px-4 rounded-full bg-[#19f0a4]/15 hover:bg-[#19f0a4]/25 border border-[#19f0a4]/30 text-sm font-bold text-[#19f0a4] inline-flex items-center gap-1.5 cursor-pointer"
         >
           <span>Перейти в раздел</span>
           <ChevronRight className="w-4 h-4" />
@@ -461,15 +464,15 @@ export function ProfileView({
       </section>
 
       {/* Stats & History */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] p-4 space-y-3.5">
-        <h2 className="text-base font-bold text-white">Подробная статистика</h2>
+      <section className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 space-y-3.5">
+        <h2 className="text-base font-extrabold text-white">Подробная статистика</h2>
 
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#191f28] border border-white/[0.06]">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#161e21]">
           <button
             type="button"
             onClick={() => setStatTab('balance')}
-            className={`h-9 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-              statTab === 'balance' ? 'emerald-cta' : 'text-[#8b95a5] hover:text-white'
+            className={`h-10 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              statTab === 'balance' ? 'emerald-cta' : 'text-[#8b9a9e] hover:text-white'
             }`}
           >
             Баланс
@@ -477,14 +480,14 @@ export function ProfileView({
           <button
             type="button"
             onClick={() => setStatTab('withdrawals')}
-            className={`h-9 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
-              statTab === 'withdrawals' ? 'emerald-cta' : 'text-[#8b95a5] hover:text-white'
+            className={`h-10 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+              statTab === 'withdrawals' ? 'emerald-cta' : 'text-[#8b9a9e] hover:text-white'
             }`}
           >
             <span>Выводы</span>
             {pendingWithdrawals > 0 && (
-              <span className={`min-w-[18px] h-[18px] px-1 rounded-md text-[10px] font-extrabold flex items-center justify-center ${
-                statTab === 'withdrawals' ? 'bg-[#04150e] text-[#16d88e]' : 'bg-amber-400 text-[#231400]'
+              <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
+                statTab === 'withdrawals' ? 'bg-[#041911] text-[#19f0a4]' : 'bg-amber-400 text-[#231400]'
               }`}>
                 {pendingWithdrawals}
               </span>
@@ -493,8 +496,8 @@ export function ProfileView({
           <button
             type="button"
             onClick={() => setStatTab('giveaways')}
-            className={`h-9 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-              statTab === 'giveaways' ? 'emerald-cta' : 'text-[#8b95a5] hover:text-white'
+            className={`h-10 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              statTab === 'giveaways' ? 'emerald-cta' : 'text-[#8b9a9e] hover:text-white'
             }`}
           >
             Розыгрыши
@@ -504,21 +507,21 @@ export function ProfileView({
         {statTab === 'balance' && (
           <>
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
+              <div className="rounded-2xl bg-gradient-to-br from-[#0e3529] to-[#131a1c] border border-white/[0.05] p-3.5">
                 <p className="text-2xl font-extrabold text-white tabular-nums">{totalActions}</p>
-                <p className="text-xs text-[#8b95a5]">Всего действий</p>
+                <p className="text-xs text-[#8b9a9e]">Всего действий</p>
               </div>
-              <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
-                <p className="text-2xl font-extrabold text-[#16d88e] tabular-nums">{depositsCount}</p>
-                <p className="text-xs text-[#8b95a5]">Поступления</p>
+              <div className="rounded-2xl bg-gradient-to-br from-[#103323] to-[#131a1c] border border-white/[0.05] p-3.5">
+                <p className="text-2xl font-extrabold text-white tabular-nums">{depositsCount}</p>
+                <p className="text-xs text-[#8b9a9e]">Поступления</p>
               </div>
-              <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
-                <p className="text-2xl font-extrabold text-red-400 tabular-nums">{spentCount}</p>
-                <p className="text-xs text-[#8b95a5]">Списания</p>
+              <div className="rounded-2xl bg-gradient-to-br from-[#35171d] to-[#131a1c] border border-white/[0.05] p-3.5">
+                <p className="text-2xl font-extrabold text-white tabular-nums">{spentCount}</p>
+                <p className="text-xs text-[#8b9a9e]">Списания</p>
               </div>
-              <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
-                <p className="text-2xl font-extrabold text-sky-400 tabular-nums">{withdrawalsCount}</p>
-                <p className="text-xs text-[#8b95a5]">Выводы</p>
+              <div className="rounded-2xl bg-gradient-to-br from-[#122638] to-[#131a1c] border border-white/[0.05] p-3.5">
+                <p className="text-2xl font-extrabold text-white tabular-nums">{withdrawalsCount}</p>
+                <p className="text-xs text-[#8b9a9e]">Выводы</p>
               </div>
             </div>
 
@@ -625,11 +628,6 @@ export function ProfileView({
                         </span>
                       </div>
                       <p className="text-xs text-[#b5c2c5] mt-1 truncate">{wd.destination}</p>
-                      {wd.status === 'rejected' && wd.rejectionReason && (
-                        <p className="text-[11px] text-red-300 mt-1 break-words">
-                          Причина отказа: {wd.rejectionReason}
-                        </p>
-                      )}
                       <p className="text-[11px] text-[#6f7e82] mt-0.5 tabular-nums">{dt}</p>
                     </div>
                     <div className="text-right shrink-0">
@@ -683,23 +681,23 @@ export function ProfileView({
       </section>
 
       {/* Platform Rules (Collapsible) */}
-      <section className="rounded-2xl bg-[#13171d] border border-white/[0.08] overflow-hidden">
+      <section className="rounded-3xl bg-[#101618] border border-white/[0.07] overflow-hidden">
         <button
           type="button"
           onClick={() => setShowRules((v) => !v)}
           className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-[#191f28] border border-white/[0.06] text-[#c3cbd7] flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-white/[0.06] text-[#cbd5e1] flex items-center justify-center shrink-0">
               <ScrollText className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-white">Правила платформы</h2>
-              <p className="text-[11px] text-[#8b95a5]">Условия использования Vortex Bet</p>
+              <h2 className="text-sm sm:text-base font-extrabold text-white">Правила платформы</h2>
+              <p className="text-[11px] text-[#8b9a9e]">Условия использования Vortex Stars</p>
             </div>
           </div>
           <ChevronDown
-            className={`w-4 h-4 text-[#8b95a5] shrink-0 transition-transform duration-200 ${
+            className={`w-4 h-4 text-[#8b9a9e] shrink-0 transition-transform duration-200 ${
               showRules ? 'rotate-180' : ''
             }`}
           />
@@ -711,14 +709,14 @@ export function ProfileView({
               initial={{opacity: 0, height: 0}}
               animate={{opacity: 1, height: 'auto'}}
               exit={{opacity: 0, height: 0}}
-              transition={{duration: 0.2}}
+              transition={{duration: 0.22}}
               className="overflow-hidden"
             >
-              <div className="px-4 pb-4 pt-1 border-t border-white/[0.06] space-y-2.5 text-xs text-[#b7c0ce] leading-relaxed">
+              <div className="px-4 pb-4 pt-1 border-t border-white/[0.06] space-y-2.5 text-xs text-[#b5c2c5] leading-relaxed">
                 <div>
                   <p className="font-bold text-white">1. Общие положения</p>
                   <p className="mt-0.5">
-                    Пользоваться платформой могут лица, достигшие возраста, разрешённого законодательством их страны. Играя в Vortex Bet, вы соглашаетесь с настоящими правилами.
+                    Пользоваться платформой могут лица, достигшие возраста, разрешённого законодательством их страны. Играя в Vortex Stars, вы соглашаетесь с настоящими правилами.
                   </p>
                 </div>
                 <div>
@@ -745,6 +743,9 @@ export function ProfileView({
                     При нарушении правил администрация вправе ограничить доступ к выводу или аккаунту. По всем спорным вопросам обращайтесь в раздел «Поддержка».
                   </p>
                 </div>
+                <p className="text-[11px] text-[#6f7e82] italic pt-1">
+                  Базовая редакция — будет обновлена вашим текстом правил.
+                </p>
               </div>
             </motion.div>
           )}
@@ -754,17 +755,17 @@ export function ProfileView({
       {showWithdraw && (
         <ModalShell title="Вывод Stars" onClose={() => setShowWithdraw(false)}>
           <div className="space-y-3">
-            <p className="text-xs text-[#8b95a5]">
+            <p className="text-xs text-[#8b9a9e]">
               Доступно: <strong className="text-white tabular-nums">{formatStars(balance)} Stars</strong>
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setWithdrawMethod('TON')}
-                className={`h-11 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`h-11 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   withdrawMethod === 'TON'
-                    ? 'bg-[#229ed9]/18 border-[#229ed9]/55 text-sky-200'
-                    : 'bg-[#191f28] border-white/[0.08] text-[#8b95a5] hover:text-white'
+                    ? 'bg-[#0098ea]/20 border-[#0098ea]/60 text-sky-200'
+                    : 'bg-[#161e21] border-white/[0.08] text-[#8b9a9e] hover:text-white'
                 }`}
               >
                 <TonGlyph className="w-4 h-4" />
@@ -773,10 +774,10 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={() => setWithdrawMethod('STARS')}
-                className={`h-11 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`h-11 rounded-2xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   withdrawMethod === 'STARS'
-                    ? 'bg-amber-500/18 border-amber-400/55 text-amber-200'
-                    : 'bg-[#191f28] border-white/[0.08] text-[#8b95a5] hover:text-white'
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                    : 'bg-[#161e21] border-white/[0.08] text-[#8b9a9e] hover:text-white'
                 }`}
               >
                 <StarGlyph className="w-4 h-4 text-[#f5b935]" />
@@ -789,14 +790,14 @@ export function ProfileView({
               value={withdrawAmt}
               onChange={(e) => setWithdrawAmt(e.target.value)}
               placeholder="Сумма от 50 Stars"
-              className="w-full h-11 rounded-xl bg-[#191f28] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#16d88e]/50"
+              className="w-full h-12 rounded-2xl bg-[#161e21] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#19f0a4]/50"
             />
             <input
               type="text"
               value={withdrawAddr}
               onChange={(e) => setWithdrawAddr(e.target.value)}
               placeholder={withdrawMethod === 'TON' ? 'TON адрес кошелька' : 'Telegram @username'}
-              className="w-full h-11 rounded-xl bg-[#191f28] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#16d88e]/50"
+              className="w-full h-12 rounded-2xl bg-[#161e21] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#19f0a4]/50"
             />
             <button
               type="button"
@@ -806,7 +807,7 @@ export function ProfileView({
                   setStatTab('withdrawals');
                 }
               }}
-              className="w-full h-11 rounded-xl emerald-cta font-extrabold text-sm cursor-pointer"
+              className="btn-shimmer w-full h-12 rounded-2xl emerald-cta font-extrabold text-sm cursor-pointer"
             >
               Создать заявку ({withdrawMethod})
             </button>
@@ -822,7 +823,7 @@ export function ProfileView({
               value={gwTitle}
               onChange={(e) => setGwTitle(e.target.value)}
               placeholder="Название розыгрыша"
-              className="w-full h-11 rounded-xl bg-[#191f28] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#16d88e]/50"
+              className="w-full h-12 rounded-2xl bg-[#161e21] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#19f0a4]/50"
             />
             <input
               type="number"
@@ -830,7 +831,7 @@ export function ProfileView({
               value={gwPrize}
               onChange={(e) => setGwPrize(e.target.value)}
               placeholder="Призовой фонд (от 50 Stars)"
-              className="w-full h-11 rounded-xl bg-[#191f28] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#16d88e]/50"
+              className="w-full h-12 rounded-2xl bg-[#161e21] border border-white/[0.08] px-4 text-sm text-white focus:outline-none focus:border-[#19f0a4]/50"
             />
             <button
               type="button"
@@ -840,7 +841,7 @@ export function ProfileView({
                   setShowGiveaway(false);
                 }
               }}
-              className="w-full h-11 rounded-xl emerald-cta font-extrabold text-sm cursor-pointer"
+              className="btn-shimmer w-full h-12 rounded-2xl emerald-cta font-extrabold text-sm cursor-pointer"
             >
               Запустить розыгрыш
             </button>
@@ -857,25 +858,25 @@ export function ProfileView({
               return (
                 <div
                   key={r.id}
-                  className={`rounded-xl p-3 border transition-colors ${
+                  className={`rounded-2xl p-3 border transition-colors ${
                     isCurrent
-                      ? 'bg-[#16d88e]/10 border-[#16d88e]/40'
+                      ? 'bg-[#19f0a4]/10 border-[#19f0a4]/45'
                       : reached
-                      ? 'bg-[#191f28] border-white/[0.1]'
-                      : 'bg-[#0f1318] border-white/[0.05] opacity-75'
+                      ? 'bg-[#161e21] border-white/[0.12]'
+                      : 'bg-[#0e1315] border-white/[0.05] opacity-75'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${r.badgeCls}`}>
+                    <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold ${r.badgeCls}`}>
                       {r.label}
                     </span>
-                    <span className="text-[11px] font-mono-num text-[#8b95a5]">
+                    <span className="text-[11px] font-mono-num text-[#8b9a9e]">
                       {isCurrent ? 'Текущий' : `${formatStars(r.minXp)} XP`}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {r.perks.map((p) => (
-                      <span key={p} className="text-[11px] text-[#c3cbd7] bg-[#0b0d11]/60 px-2 py-0.5 rounded-md">
+                      <span key={p} className="text-[11px] text-[#cbd5e1] bg-black/30 px-2 py-0.5 rounded-lg">
                         {p}
                       </span>
                     ))}

@@ -1,5 +1,6 @@
+import {motion} from 'framer-motion';
 import {useEffect, useState} from 'react';
-import {ChevronRight, Crown, LifeBuoy, Lock, Megaphone, Trophy, Users, X} from 'lucide-react';
+import {Calendar, Check, Crown, Flame, Gift, LifeBuoy, Lock, Megaphone, Trophy, Users, X} from 'lucide-react';
 import {BANNER_THEMES, getNextRank, getRankForXp} from '../data/catalog';
 import {formatStars} from '../store/useGameStore';
 import type {BroadcastItem, GameId, Giveaway, LiveDropItem, MainTab, PromoBanner} from '../types/app';
@@ -14,12 +15,17 @@ interface HomeViewProps {
   giveaways: Giveaway[];
   joinedGiveawayIds: string[];
   xp: number;
+  streakDays: number;
+  lastStreakClaimDate: string;
+  claimedCalendarDays: number[];
   bestWin: number;
   winsCount: number;
   totalTurnover: number;
   daysWithUs: number;
   onOpenGame: (game: GameId) => void;
   onNavigateTab: (tab: MainTab) => void;
+  onClaimStreak: () => void;
+  onClaimCalendarDay: (day: number, reward: number) => void;
   onOpenCase: (caseId: string) => void;
   onJoinGiveaway: (id: string) => void;
   onCreateGiveaway: (title: string, prizeStars: number) => boolean;
@@ -36,6 +42,34 @@ function formatCountdown(ms: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
+const CALENDAR_REWARDS = [
+  {day: 1, reward: 25},
+  {day: 2, reward: 40},
+  {day: 3, reward: 60},
+  {day: 4, reward: 85},
+  {day: 5, reward: 120},
+  {day: 6, reward: 160},
+  {day: 7, reward: 250},
+];
+
+const containerVars = {
+  hidden: {opacity: 0},
+  show: {
+    opacity: 1,
+    transition: {staggerChildren: 0.045},
+  },
+};
+
+const tileVars = {
+  hidden: {opacity: 0, y: 18, scale: 0.94},
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {type: 'spring' as const, stiffness: 320, damping: 24},
+  },
+};
+
 export function HomeView({
   banners,
   liveDrops,
@@ -43,12 +77,17 @@ export function HomeView({
   giveaways,
   joinedGiveawayIds,
   xp,
+  streakDays,
+  lastStreakClaimDate,
+  claimedCalendarDays,
   bestWin,
   winsCount,
   totalTurnover,
   daysWithUs,
   onOpenGame,
   onNavigateTab,
+  onClaimStreak,
+  onClaimCalendarDay,
   onOpenCase,
   onJoinGiveaway,
   onCreateGiveaway,
@@ -58,7 +97,7 @@ export function HomeView({
   const [serverBanners, setServerBanners] = useState<PromoBanner[]>([]);
   const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
   const [dismissedBroadcastIds, setDismissedBroadcastIds] = useState<string[]>([]);
-  const [modal, setModal] = useState<'recap' | 'giveaways' | null>(null);
+  const [modal, setModal] = useState<'calendar' | 'recap' | 'giveaways' | null>(null);
   const [gwTitle, setGwTitle] = useState('');
   const [gwPrize, setGwPrize] = useState('50');
 
@@ -96,10 +135,7 @@ export function HomeView({
   }, []);
 
   const newYearTarget = new Date('2027-01-01T00:00:00').getTime();
-  const mergedBanners = [
-    ...serverBanners,
-    ...banners.filter((b) => !serverBanners.some((sb) => sb.id === b.id)),
-  ];
+  const mergedBanners = [...serverBanners, ...banners.filter((b) => !serverBanners.some((sb) => sb.id === b.id))];
   const activeBanners = mergedBanners.filter((b) => b.active && !dismissedIds.includes(b.id));
   const latestBroadcast = broadcasts.find((bc) => !dismissedBroadcastIds.includes(bc.id)) || null;
   const rank = getRankForXp(xp);
@@ -107,6 +143,8 @@ export function HomeView({
   const xpProgress = nextRank
     ? Math.min(100, Math.max(4, Math.round(((xp - rank.minXp) / (nextRank.minXp - rank.minXp)) * 100)))
     : 100;
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const streakReady = lastStreakClaimDate !== todayStr;
 
   const triggerBannerTarget = (target: PromoBanner['target']) => {
     if (target === 'cases:newyear') onOpenCase('newyear');
@@ -118,7 +156,7 @@ export function HomeView({
   };
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       {/* 1. Live Drops Ticker */}
       <LiveDropsStrip
         drops={liveDrops}
@@ -127,16 +165,20 @@ export function HomeView({
 
       {/* Latest Admin Broadcast Announcement */}
       {latestBroadcast && (
-        <div className="relative rounded-2xl overflow-hidden bg-[#13171d] border border-[#16d88e]/30 p-3.5 pr-10 space-y-2">
+        <motion.div
+          initial={{opacity: 0, y: -8}}
+          animate={{opacity: 1, y: 0}}
+          className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#0e2d25] via-[#122026] to-[#1a162c] border border-[#19f0a4]/30 p-4 pr-10 space-y-2.5"
+        >
           <div className="flex items-start gap-3">
-            <span className="w-8 h-8 rounded-lg bg-[#16d88e]/14 text-[#16d88e] flex items-center justify-center shrink-0 mt-0.5">
+            <span className="w-9 h-9 rounded-xl bg-[#19f0a4]/18 text-[#19f0a4] flex items-center justify-center shrink-0 mt-0.5">
               <Megaphone className="w-4 h-4" />
             </span>
             <div className="min-w-0 space-y-1 flex-1">
               {latestBroadcast.title && (
-                <p className="text-sm font-bold text-white">{latestBroadcast.title}</p>
+                <p className="text-sm font-extrabold text-white">{latestBroadcast.title}</p>
               )}
-              <p className="text-xs text-[#c3cbd7] whitespace-pre-wrap leading-relaxed">
+              <p className="text-xs text-[#cbd5e1] whitespace-pre-wrap leading-relaxed">
                 {latestBroadcast.text}
               </p>
               {latestBroadcast.imageUrl && (
@@ -144,7 +186,7 @@ export function HomeView({
                   src={latestBroadcast.imageUrl}
                   alt={latestBroadcast.title || 'Объявление'}
                   referrerPolicy="no-referrer"
-                  className="mt-2 w-full max-h-56 object-cover rounded-xl border border-white/[0.08]"
+                  className="mt-2 w-full max-h-56 object-cover rounded-2xl border border-white/10"
                 />
               )}
               {latestBroadcast.buttonText && latestBroadcast.buttonUrl && (
@@ -152,7 +194,7 @@ export function HomeView({
                   href={latestBroadcast.buttonUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center h-8 px-3.5 mt-1.5 rounded-lg emerald-cta text-xs font-extrabold"
+                  className="inline-flex items-center h-8 px-3.5 mt-1.5 rounded-full bg-[#19f0a4] text-[#041911] text-xs font-extrabold"
                 >
                   {latestBroadcast.buttonText}
                 </a>
@@ -162,21 +204,24 @@ export function HomeView({
           <button
             type="button"
             onClick={() => setDismissedBroadcastIds((prev) => [...prev, latestBroadcast.id])}
-            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#8b95a5] hover:text-white cursor-pointer"
+            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/30 hover:bg-black/50 flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
             aria-label="Скрыть объявление"
           >
             <X className="w-3.5 h-3.5" />
           </button>
-        </div>
+        </motion.div>
       )}
 
       {/* Dynamic Owner-Created Promo Banners */}
       {activeBanners.map((bn) => {
         const theme = BANNER_THEMES[bn.theme] || BANNER_THEMES.emerald;
         return (
-          <div
+          <motion.div
             key={bn.id}
-            className={`relative rounded-2xl overflow-hidden bg-[#13171d] border ${theme.border} p-4 flex items-center justify-between gap-3`}
+            initial={{opacity: 0, y: -10}}
+            animate={{opacity: 1, y: 0}}
+            transition={{duration: 0.3, ease: [0.16, 1, 0.3, 1]}}
+            className={`relative rounded-3xl overflow-hidden bg-gradient-to-r ${theme.bg} border ${theme.border} p-4 flex items-center justify-between gap-3`}
           >
             {bn.imageUrl && (
               <>
@@ -186,157 +231,244 @@ export function HomeView({
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0b0d11]/90 via-[#0b0d11]/68 to-[#0b0d11]/35" />
+                <div className="absolute inset-0 bg-gradient-to-r from-black/82 via-black/58 to-black/28" />
               </>
             )}
 
-            <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <div className="relative z-10 flex items-center gap-3.5 min-w-0">
+              {!bn.imageUrl && (
+                <div className="w-12 h-14 rounded-2xl bg-gradient-to-b from-white to-slate-100 text-slate-900 flex flex-col items-center justify-center shrink-0 shadow-lg overflow-hidden">
+                  <div className="w-full bg-emerald-600 text-white text-[9px] font-extrabold text-center py-0.5 leading-none">
+                    СЕЗОН
+                  </div>
+                  <div className="text-xl font-black leading-none mt-1 tabular-nums">27</div>
+                </div>
+              )}
               <div className="min-w-0">
-                <p className={`text-sm sm:text-base font-extrabold truncate ${theme.accent}`}>
+                <p className={`text-base sm:text-lg font-extrabold truncate drop-shadow ${theme.accent}`}>
                   {bn.title}
                 </p>
-                <p className="text-xs text-[#c3cbd7] mt-0.5 truncate">
+                <p className="text-xs text-slate-200 mt-0.5 truncate drop-shadow">
                   {bn.subtitle || `До финала · ${formatCountdown(newYearTarget - now)}`}
                 </p>
-                <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                  <button
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                  <motion.button
                     type="button"
+                    whileTap={{scale: 0.94}}
                     onClick={() => triggerBannerTarget(bn.target)}
-                    className="h-8 px-3.5 rounded-lg emerald-cta text-xs font-extrabold cursor-pointer"
+                    className="h-7 px-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white transition-colors cursor-pointer backdrop-blur-sm"
                   >
                     {bn.ctaLabel}
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
-                    onClick={() => setModal('recap')}
-                    className="h-8 px-3 rounded-lg bg-[#1d242e]/90 hover:bg-[#27303d] border border-white/[0.1] text-xs font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                    whileTap={{scale: 0.94}}
+                    onClick={() => setModal('calendar')}
+                    className="h-7 px-3 rounded-full bg-black/30 hover:bg-black/45 border border-emerald-400/35 text-xs font-bold text-emerald-200 flex items-center gap-1 transition-colors cursor-pointer backdrop-blur-sm"
                   >
-                    <Trophy className="w-3.5 h-3.5 text-[#f5b935]" />
-                    <span>Моя статистика</span>
-                  </button>
+                    <Calendar className="w-3 h-3" />
+                    <span>Календарь</span>
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={{scale: 0.94}}
+                    onClick={() => setModal('recap')}
+                    className="h-7 px-3 rounded-full bg-black/30 hover:bg-black/45 border border-sky-400/35 text-xs font-bold text-sky-200 flex items-center gap-1 transition-colors cursor-pointer backdrop-blur-sm"
+                  >
+                    <Trophy className="w-3 h-3" />
+                    <span>Итоги</span>
+                  </motion.button>
                 </div>
               </div>
             </div>
 
             {!bn.imageUrl && (
-              <div className="hidden sm:block shrink-0">
-                <GiftIcon name="snowGlobe" className="w-16 h-16" />
+              <div className="hidden sm:block shrink-0 animate-float-slow">
+                <GiftIcon name="snowGlobe" className="w-20 h-20" />
               </div>
             )}
 
             <button
               type="button"
               onClick={() => setDismissedIds((prev) => [...prev, bn.id])}
-              className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-lg bg-black/45 hover:bg-black/65 flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
+              className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center text-white/80 hover:text-white cursor-pointer"
               aria-label="Скрыть баннер"
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          </div>
+          </motion.div>
         );
       })}
 
-      {/* Rank Progress Strip (Bronze 1 -> Diamond 3) */}
-      <button
+      {/* Support Banner (full-width after removing hourly promo) */}
+      <motion.button
         type="button"
-        onClick={() => onNavigateTab('profile')}
-        className="w-full rounded-2xl bg-[#13171d] border border-white/[0.08] hover:border-white/[0.14] px-4 py-3 text-left transition-colors cursor-pointer"
+        whileHover={{y: -2}}
+        whileTap={{scale: 0.985}}
+        onClick={() => onNavigateTab('support')}
+        className="btn-shimmer w-full relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#2b4eff] via-[#4f46e5] to-[#6d28d9] border border-indigo-300/25 px-4 py-3.5 text-left flex items-center justify-between gap-3 cursor-pointer"
       >
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className={`px-2 py-0.5 rounded-md border text-[11px] font-bold inline-flex items-center gap-1 shrink-0 ${rank.badgeCls}`}>
-              <Crown className="w-3 h-3" />
-              {rank.label}
-            </span>
-            <span className="text-xs text-[#8b95a5] truncate">
-              Рейкбек <strong className="text-[#16d88e]">{rank.rakebackPct}%</strong>
-              {rank.vipSupport ? ' · VIP-поддержка' : ' · Ваучеры открыты'}
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-11 h-11 rounded-2xl bg-white/18 border border-white/25 text-white flex items-center justify-center shrink-0">
+            <LifeBuoy className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm sm:text-base font-extrabold text-white leading-tight truncate">
+              Поддержка 24/7 — нужна помощь?
+            </p>
+            <p className="text-xs text-indigo-100/90 mt-0.5 truncate">
+              Тикеты по играм, выводам и пополнению
+            </p>
+          </div>
+        </div>
+        <span className="h-8 px-3.5 rounded-full bg-white text-[#3730a3] text-xs font-extrabold flex items-center shrink-0 whitespace-nowrap">
+          Открыть →
+        </span>
+      </motion.button>
+
+      {/* Rank Progress (Bronze 1 → Diamond 3) + Daily Streak */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('profile')}
+          className="sm:col-span-8 rounded-2xl bg-[#101618] border border-white/[0.07] hover:border-white/[0.15] p-3.5 text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 ${rank.badgeCls}`}>
+                <Crown className="w-3 h-3" />
+                {rank.label}
+              </span>
+              <span className="text-xs text-[#8b9a9e] truncate">
+                Рейкбек <strong className="text-[#19f0a4]">{rank.rakebackPct}%</strong>
+                {rank.vipSupport ? ' · VIP-поддержка' : ' · Ваучеры открыты'}
+              </span>
+            </div>
+            <span className="text-[11px] font-mono-num text-[#cbd5e1] shrink-0">
+              {nextRank ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP` : 'MAX'}
             </span>
           </div>
-          <span className="text-[11px] font-mono-num text-[#c3cbd7] shrink-0">
-            {nextRank ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP` : 'MAX'}
-          </span>
-        </div>
-        <div className="h-1.5 rounded-sm bg-white/[0.07] overflow-hidden">
-          <div
-            className="h-full rounded-sm transition-all duration-500"
-            style={{
-              width: `${xpProgress}%`,
-              backgroundColor: rank.accentHex || '#16d88e',
-            }}
-          />
-        </div>
-      </button>
+          <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${xpProgress}%`,
+                background: `linear-gradient(90deg, ${rank.accentHex}, #19f0a4)`,
+              }}
+            />
+          </div>
+        </button>
 
-      {/* Game Library Grid */}
+        <motion.button
+          type="button"
+          whileTap={{scale: 0.97}}
+          onClick={onClaimStreak}
+          disabled={!streakReady}
+          className={`sm:col-span-4 rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:opacity-75 ${
+            streakReady
+              ? 'bg-gradient-to-r from-[#2c1a0e] to-[#14191b] border-orange-400/40 hover:border-orange-400/65'
+              : 'bg-[#101618] border-white/[0.07]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-orange-500/20 text-orange-300 flex items-center justify-center shrink-0">
+              <Flame className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-white truncate">Серия: {streakDays} дн.</p>
+              <p className="text-[11px] text-orange-200/80 truncate">
+                {streakReady ? 'Забрать бонус + XP' : 'Получено сегодня'}
+              </p>
+            </div>
+          </div>
+        </motion.button>
+      </div>
+
+      {/* Original Game Library Grid with staggered spring entrance */}
       <section aria-label="Игровые режимы">
-        <div className="flex items-center justify-between mb-2 px-0.5">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#8b95a5]">Режимы игры</h2>
-          <span className="text-xs text-[#8b95a5] tabular-nums">
-            Оборот: <strong className="text-white">{formatStars(totalTurnover)} ★</strong>
+        <div className="flex items-center justify-between mb-2.5 px-1">
+          <h2 className="text-sm font-bold text-[#cbd5e1]">Игровые режимы</h2>
+          <span className="text-xs text-[#8b9a9e] tabular-nums">
+            Ваш оборот: <strong className="text-[#19f0a4]">{formatStars(totalTurnover)} Stars</strong>
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {/* 1. Апгрейдер */}
-          <button
+        <motion.div
+          variants={containerVars}
+          initial="hidden"
+          animate="show"
+          className="grid grid-cols-3 gap-2.5 sm:gap-3.5"
+        >
+          {/* 1. Апгрейдер — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('upgrader')}
             aria-label="Апгрейдер"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#6d78f2] cursor-pointer ring-1 ring-white/25 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083077_3baeac6c.webp"
               alt="Апгрейдер"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('upgrader') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('upgrader') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('upgrader') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 2. UFC */}
-          <button
+          {/* 2. UFC — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('ufc')}
             aria-label="UFC"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#de4545] cursor-pointer ring-1 ring-white/25 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083078_336b805b.webp"
               alt="UFC"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('ufc') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('ufc') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('ufc') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 3. PVP */}
-          <button
+          {/* 3. PVP — User WebP with VT brand overlay replacing RG */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('pvp')}
             aria-label="PVP"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#13c474] cursor-pointer ring-1 ring-white/25 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083079_8ee90eb7.webp"
               alt="PVP"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('pvp') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('pvp') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
+            {/* Clean circular VT emblem replacing baked RG logo */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-[43.4%] -translate-x-1/2 -translate-y-1/2 w-[21%] aspect-square rounded-full bg-[#091c15] border-[1.5px] border-[#34d399]/70 flex items-center justify-center"
+              className="pointer-events-none absolute left-1/2 top-[43.4%] -translate-x-1/2 -translate-y-1/2 w-[21%] aspect-square rounded-full bg-[#091c15] border-[1.5px] border-[#34d399]/70 flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.45)] transition-transform duration-300 group-hover:scale-105"
             >
-              <span className="font-display font-black italic tracking-tighter text-[#16d88e] text-[10px] sm:text-[13px] md:text-[15px] leading-none">
+              <span className="font-display font-black italic tracking-tighter text-[#19f0a4] text-[10px] sm:text-[13px] md:text-[15px] leading-none">
                 VT
               </span>
             </div>
+            {/* Cover far-right partial R badge edge cleanly */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute right-[-5%] top-[53.5%] w-[16%] aspect-square rounded-full bg-[#15694e]/95 border border-white/15 flex items-center justify-center"
@@ -346,171 +478,200 @@ export function HomeView({
               </span>
             </div>
             {isDisabled('pvp') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 4. Ракетка (Crash) */}
-          <button
+          {/* 4. Ракетка (Crash) — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('crash')}
             aria-label="Ракетка"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#f43f5e] cursor-pointer ring-1 ring-white/25 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083070_3e3b1827.webp"
               alt="Ракетка"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('crash') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('crash') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('crash') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 5. MineSlot */}
-          <button
+          {/* 5. MineSlot — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('mineslot')}
             aria-label="MineSlot"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#a78bfa] cursor-pointer ring-1 ring-white/30 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083071_c673b28d.webp"
               alt="MineSlot"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('mineslot') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('mineslot') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('mineslot') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 6. Кирка */}
-          <button
+          {/* 6. Кирка — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('pickaxe')}
             aria-label="Кирка"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#2b7499] cursor-pointer ring-1 ring-white/20 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083072_c10beaa6.webp"
               alt="Кирка"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('pickaxe') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('pickaxe') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('pickaxe') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 7. Розыгрыши — clean sculpted gift-ticket card matching grid proportions */}
-          <button
+          {/* 7. Розыгрыши (replaced removed «Кепка») */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => setModal('giveaways')}
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-gradient-to-b from-[#6a1f33] to-[#2c0d17] border border-white/[0.12] hover:border-white/[0.24] active:scale-[0.98] p-2.5 sm:p-3.5 flex flex-col items-center justify-between text-center transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-gradient-to-b from-[#9e4959] via-[#762c3b] to-[#431621] p-2.5 sm:p-3.5 flex flex-col items-center justify-end text-center cursor-pointer ring-1 ring-white/25 shadow-lg"
           >
-            <div className="w-full flex items-center justify-end">
-              <span className="text-[10px] font-bold text-amber-200/90 tabular-nums">
-                {activeGiveaways.length} активн.
-              </span>
+            <div className="absolute right-[-14px] top-[18%] w-20 h-20 rounded-full bg-amber-400/20 blur-xl pointer-events-none" />
+            <div className="absolute top-[16%] left-1/2 -translate-x-1/2 w-[58%] aspect-square rounded-3xl bg-white/12 border border-white/20 backdrop-blur-sm flex items-center justify-center shadow-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+              <Gift className="w-8 h-8 sm:w-11 sm:h-11 text-amber-200 drop-shadow" strokeWidth={1.8} />
             </div>
-
-            <svg
-              viewBox="0 0 80 80"
-              className="w-[54%] h-[54%] drop-shadow-[0_6px_12px_rgba(0,0,0,0.4)]"
-              aria-hidden="true"
-            >
-              <rect x="14" y="34" width="52" height="34" rx="6" fill="#f5b935" />
-              <rect x="11" y="25" width="58" height="12" rx="4" fill="#fbbf24" />
-              <rect x="35" y="25" width="10" height="43" fill="#b91c1c" />
-              <path
-                d="M40 25 C31 12, 18 17, 25 25 Z M40 25 C49 12, 62 17, 55 25 Z"
-                fill="#dc2626"
-              />
-            </svg>
-
-            <span className="text-xs sm:text-base font-extrabold text-white tracking-tight leading-tight">
+            <span className="relative z-10 inline-flex items-center px-2.5 py-0.5 mb-1 rounded-full bg-black/45 border border-white/15 text-[10px] font-bold text-amber-200 tabular-nums">
+              {activeGiveaways.length} активн.
+            </span>
+            <span className="relative z-10 text-[12px] sm:text-base font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)] tracking-tight leading-tight">
               Розыгрыши
             </span>
-          </button>
+          </motion.button>
 
-          {/* 8. Дорога подарков */}
-          <button
+          {/* 8. Дорога подарков — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('chance')}
             aria-label="Дорога подарков"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#5dc2ee] cursor-pointer ring-1 ring-white/30 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083090_3d152932.webp"
               alt="Дорога подарков"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('chance') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('chance') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('chance') && <MaintenanceOverlay />}
-          </button>
+          </motion.button>
 
-          {/* 9. Мины */}
-          <button
+          {/* 9. Мины (5x5 Mines) — User WebP */}
+          <motion.button
+            variants={tileVars}
+            whileHover={{y: -4, scale: 1.02}}
+            whileTap={{scale: 0.96}}
             type="button"
             onClick={() => onOpenGame('slots')}
             aria-label="Мины"
-            className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#161b22] border border-white/[0.1] hover:border-white/[0.22] active:scale-[0.98] transition-all cursor-pointer"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-[#21b36b] cursor-pointer ring-1 ring-white/25 shadow-lg"
           >
             <img
               src="/assets/aistudio/1000083080_41db1922.webp"
               alt="Мины"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                isDisabled('slots') ? 'grayscale-[0.7] blur-[1px]' : ''
+              className={`w-full h-full object-cover transition-transform duration-300 ${
+                isDisabled('slots') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
             {isDisabled('slots') && <MaintenanceOverlay />}
-          </button>
-        </div>
+          </motion.button>
+        </motion.div>
       </section>
 
-      {/* Clean Dark Utility Row for Support */}
-      <button
-        type="button"
-        onClick={() => onNavigateTab('support')}
-        className="w-full rounded-2xl bg-[#13171d] hover:bg-[#191f28] border border-white/[0.08] px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="w-10 h-10 rounded-xl bg-[#1b222c] border border-white/[0.07] text-[#16d88e] flex items-center justify-center shrink-0">
-            <LifeBuoy className="w-4.5 h-4.5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-white leading-tight truncate">
-              Поддержка 24/7
-            </p>
-            <p className="text-xs text-[#8b95a5] mt-0.5 truncate">
-              Пополнение через оператора, выводы и вопросы по играм
-            </p>
+      {/* Neutral bottom caption for direct admin top-up */}
+      <p className="text-center text-[11px] text-[#6f7e82] pt-1 pb-2 leading-relaxed">
+        Также вы можете пополнить баланс напрямую через администратора в разделе{' '}
+        <button
+          type="button"
+          onClick={() => onNavigateTab('support')}
+          className="text-[#8b9a9e] hover:text-white underline underline-offset-2 cursor-pointer"
+        >
+          Поддержка
+        </button>
+        .
+      </p>
+
+      {modal === 'calendar' && (
+        <ModalShell title="Календарь сезона" onClose={() => setModal(null)}>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {CALENDAR_REWARDS.map((item) => {
+              const claimed = claimedCalendarDays.includes(item.day);
+              return (
+                <motion.button
+                  key={item.day}
+                  type="button"
+                  whileTap={{scale: 0.95}}
+                  disabled={claimed}
+                  onClick={() => onClaimCalendarDay(item.day, item.reward)}
+                  className={`rounded-2xl p-3.5 border text-left transition-all cursor-pointer disabled:cursor-default ${
+                    claimed
+                      ? 'bg-[#19f0a4]/10 border-[#19f0a4]/30'
+                      : 'bg-[#172023] hover:bg-[#222c30] border-white/[0.08]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#8b9a9e]">День {item.day}</span>
+                    {claimed && <Check className="w-4 h-4 text-[#19f0a4]" />}
+                  </div>
+                  <p className="text-base font-extrabold text-white tabular-nums mt-1.5 flex items-center gap-1">
+                    <StarGlyph className="w-4 h-4 text-[#f5b935]" />
+                    +{item.reward}
+                  </p>
+                </motion.button>
+              );
+            })}
           </div>
-        </div>
-        <ChevronRight className="w-4 h-4 text-[#8b95a5] shrink-0" />
-      </button>
+        </ModalShell>
+      )}
 
       {modal === 'recap' && (
-        <ModalShell title="Ваша статистика Vortex Bet" onClose={() => setModal(null)}>
+        <ModalShell title="Ваша статистика Vortex" onClose={() => setModal(null)}>
           <div className="grid grid-cols-2 gap-2.5 text-center">
-            <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
-              <p className="text-xl font-extrabold text-[#16d88e] tabular-nums">{formatStars(totalTurnover)}</p>
-              <p className="text-xs text-[#8b95a5] mt-1">Оборот Stars</p>
+            <div className="rounded-2xl bg-[#172023] p-3.5">
+              <p className="text-xl font-extrabold text-[#19f0a4] tabular-nums">{formatStars(totalTurnover)}</p>
+              <p className="text-xs text-[#8b9a9e] mt-1">Оборот Stars</p>
             </div>
-            <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
+            <div className="rounded-2xl bg-[#172023] p-3.5">
               <p className="text-xl font-extrabold text-[#f5b935] tabular-nums">{formatStars(bestWin)}</p>
-              <p className="text-xs text-[#8b95a5] mt-1">Лучший занос</p>
+              <p className="text-xs text-[#8b9a9e] mt-1">Лучший занос</p>
             </div>
-            <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
+            <div className="rounded-2xl bg-[#172023] p-3.5">
               <p className="text-xl font-extrabold text-white tabular-nums">{winsCount}</p>
-              <p className="text-xs text-[#8b95a5] mt-1">Побед</p>
+              <p className="text-xs text-[#8b9a9e] mt-1">Побед</p>
             </div>
-            <div className="rounded-xl bg-[#191f28] border border-white/[0.06] p-3.5">
+            <div className="rounded-2xl bg-[#172023] p-3.5">
               <p className="text-xl font-extrabold text-white tabular-nums">{daysWithUs}</p>
-              <p className="text-xs text-[#8b95a5] mt-1">Дней с нами</p>
+              <p className="text-xs text-[#8b9a9e] mt-1">Дней с нами</p>
             </div>
           </div>
         </ModalShell>
@@ -521,7 +682,7 @@ export function HomeView({
           <div className="space-y-4">
             <div className="space-y-2.5 max-h-[42vh] overflow-y-auto pr-0.5">
               {giveaways.length === 0 ? (
-                <p className="text-sm text-[#8b95a5] text-center py-6">
+                <p className="text-sm text-[#8b9a9e] text-center py-6">
                   Активных розыгрышей пока нет — создайте первый ниже.
                 </p>
               ) : (
@@ -531,12 +692,12 @@ export function HomeView({
                   return (
                     <div
                       key={gw.id}
-                      className="rounded-xl bg-[#191f28] border border-white/[0.08] p-3.5 space-y-2.5"
+                      className="rounded-2xl bg-[#161e21] border border-white/[0.08] p-3.5 space-y-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-white truncate">{gw.title}</p>
-                          <p className="text-[11px] text-[#8b95a5] mt-0.5 flex items-center gap-2 tabular-nums">
+                          <p className="text-sm font-extrabold text-white truncate">{gw.title}</p>
+                          <p className="text-[11px] text-[#8b9a9e] mt-0.5 flex items-center gap-2 tabular-nums">
                             <span className="inline-flex items-center gap-1">
                               <Users className="w-3 h-3" />
                               {gw.participants}
@@ -549,7 +710,7 @@ export function HomeView({
                             </span>
                           </p>
                         </div>
-                        <span className="px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/25 text-xs font-extrabold text-[#f5b935] tabular-nums inline-flex items-center gap-1 shrink-0">
+                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-xs font-extrabold text-[#f5b935] tabular-nums inline-flex items-center gap-1 shrink-0">
                           <StarGlyph className="w-3 h-3" />
                           {formatStars(gw.prizeStars)}
                         </span>
@@ -559,9 +720,9 @@ export function HomeView({
                           type="button"
                           disabled={joined}
                           onClick={() => onJoinGiveaway(gw.id)}
-                          className={`w-full h-9 rounded-lg text-xs font-extrabold transition-colors cursor-pointer disabled:cursor-default ${
+                          className={`w-full h-9 rounded-xl text-xs font-extrabold transition-colors cursor-pointer disabled:cursor-default ${
                             joined
-                              ? 'bg-[#16d88e]/12 border border-[#16d88e]/30 text-[#16d88e]'
+                              ? 'bg-[#19f0a4]/15 border border-[#19f0a4]/35 text-[#19f0a4]'
                               : 'emerald-cta'
                           }`}
                         >
@@ -592,7 +753,7 @@ export function HomeView({
                   value={gwTitle}
                   onChange={(e) => setGwTitle(e.target.value)}
                   placeholder="Название"
-                  className="sm:col-span-2 h-10 rounded-xl bg-[#0b0d11] border border-white/[0.08] px-3 text-xs text-white focus:outline-none focus:border-[#16d88e]/50"
+                  className="sm:col-span-2 h-10 rounded-xl bg-[#0e1315] border border-white/[0.08] px-3 text-xs text-white focus:outline-none focus:border-[#19f0a4]/50"
                 />
                 <input
                   type="number"
@@ -600,12 +761,12 @@ export function HomeView({
                   value={gwPrize}
                   onChange={(e) => setGwPrize(e.target.value)}
                   placeholder="Приз ★"
-                  className="h-10 rounded-xl bg-[#0b0d11] border border-white/[0.08] px-3 text-xs font-bold text-[#f5b935] tabular-nums focus:outline-none"
+                  className="h-10 rounded-xl bg-[#0e1315] border border-white/[0.08] px-3 text-xs font-bold text-[#f5b935] tabular-nums focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full h-10 rounded-xl bg-[#f5b935] hover:bg-[#f7c552] text-[#281700] text-xs font-extrabold cursor-pointer"
+                className="w-full h-10 rounded-xl bg-gradient-to-r from-[#f6be3c] to-[#f1a429] text-[#281700] text-xs font-extrabold cursor-pointer"
               >
                 Создать розыгрыш
               </button>
@@ -619,13 +780,14 @@ export function HomeView({
 
 function MaintenanceOverlay() {
   return (
-    <div className="absolute inset-0 z-20 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1.5 text-center p-2">
-      <span className="w-9 h-9 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-amber-300">
+    <div className="absolute inset-0 z-20 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center gap-1.5 text-center p-2">
+      <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/12 border border-white/25 flex items-center justify-center text-amber-300">
         <Lock className="w-4 h-4" />
       </span>
-      <span className="text-[11px] sm:text-xs font-bold text-white leading-tight">
+      <span className="text-[11px] sm:text-xs font-extrabold text-white leading-tight">
         Техработы
       </span>
     </div>
   );
 }
+
