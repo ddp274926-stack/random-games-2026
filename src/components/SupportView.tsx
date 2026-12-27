@@ -32,6 +32,7 @@ interface SupportViewProps {
   }) => string;
   onSendMessage: (ticketId: string, text: string, asAgent: boolean) => void;
   onMarkRead: (ticketId: string, asAgent: boolean) => void;
+  onRefresh?: () => void;
 }
 
 const STATUS_META: Record<SupportStatus, {label: string; cls: string}> = {
@@ -53,6 +54,7 @@ export function SupportView({
   onCreateTicket,
   onSendMessage,
   onMarkRead,
+  onRefresh,
 }: SupportViewProps) {
   const myTickets = useMemo(
     () => tickets.filter((t) => t.userHandle === userHandle),
@@ -91,6 +93,13 @@ export function SupportView({
       onMarkRead(activeTicket.id, false);
     }
   }, [activeTicket?.id, onMarkRead]);
+
+  useEffect(() => {
+    if (!onRefresh) return;
+    onRefresh();
+    const timer = window.setInterval(() => onRefresh(), 4000);
+    return () => window.clearInterval(timer);
+  }, [onRefresh]);
 
   const filteredFaq = useMemo(() => {
     const q = faqQuery.trim().toLowerCase();

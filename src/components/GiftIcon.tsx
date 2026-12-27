@@ -1,4 +1,40 @@
 import type {GiftIconKey} from '../types/app';
+import nftCrystalFlower from '../assets/images/nft_crystal_flower_1798378735747.jpg';
+import nftPepeFrog from '../assets/images/nft_pepe_frog_1798378736006.jpg';
+import nftSwissWatch from '../assets/images/nft_swiss_watch_1798378735195.jpg';
+import nftDurovCap from '../assets/images/nft_durov_cap_1798378736469.jpg';
+import nftEternalRose from '../assets/images/nft_eternal_rose_1798378737364.jpg';
+import nftNeonSkull from '../assets/images/nft_neon_skull_1798378737795.jpg';
+import nftOscarTrophy from '../assets/images/nft_oscar_trophy_1798378786203.jpg';
+import nftDragonScroll from '../assets/images/nft_dragon_scroll_1798378786555.jpg';
+import nftAngelWing from '../assets/images/nft_angel_wing_1798378786873.jpg';
+import nftLuxuryPerfume from '../assets/images/nft_luxury_perfume_1798378787222.jpg';
+import nftCrystalSwan from '../assets/images/nft_crystal_swan_1798378787327.jpg';
+import nftCyberNoodle from '../assets/images/nft_cyber_noodle_1798378790807.jpg';
+import nftInstantRamen from '../assets/images/nft_instant_ramen_1798380771729.jpg';
+import nftSnakeBox from '../assets/images/nft_snake_box_1798380772057.jpg';
+import nftDeskCalendar from '../assets/images/nft_desk_calendar_1798380772563.jpg';
+import nftRetroWatch from '../assets/images/nft_retro_watch_1798380772664.jpg';
+
+const NFT_ARTWORK: Partial<Record<GiftIconKey, string>> = {
+  crystalFlower: nftCrystalFlower,
+  frog: nftPepeFrog,
+  watch: nftSwissWatch,
+  retroWatch: nftRetroWatch,
+  cap: nftDurovCap,
+  roseDome: nftEternalRose,
+  skull: nftNeonSkull,
+  oscar: nftOscarTrophy,
+  dragon: nftDragonScroll,
+  angelBar: nftAngelWing,
+  haloWing: nftAngelWing,
+  perfume: nftLuxuryPerfume,
+  swan: nftCrystalSwan,
+  noodleNft: nftCyberNoodle,
+  instantRamen: nftInstantRamen,
+  snakeBox: nftSnakeBox,
+  deskCalendar: nftDeskCalendar,
+};
 
 export function StarGlyph({className = 'w-4 h-4'}: {className?: string}) {
   return (
@@ -40,6 +76,18 @@ export function VortexLogoMark({className = 'w-8 h-8'}: {className?: string}) {
 }
 
 export function GiftIcon({name, className = 'w-14 h-14'}: {name: GiftIconKey; className?: string}) {
+  const artwork = NFT_ARTWORK[name];
+  if (artwork) {
+    return (
+      <img
+        src={artwork}
+        alt={name}
+        loading="lazy"
+        draggable={false}
+        className={`${className} rounded-2xl object-cover border border-white/10 shadow-[0_6px_18px_rgba(0,0,0,0.45)] shrink-0`}
+      />
+    );
+  }
   switch (name) {
     case 'snowGlobe':
       return (

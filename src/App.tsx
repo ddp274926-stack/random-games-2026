@@ -5,7 +5,7 @@ import {DesktopSidebar, MobileBottomNav} from './components/BottomNav';
 import {CasesView} from './components/CasesView';
 import {HomeView} from './components/HomeView';
 import {LeadersView} from './components/LeadersView';
-import {AdminLockModal, ConnectWalletModal, SettingsModal, WalletModal} from './components/Modals';
+import {AdminLockModal, ConnectWalletModal, SettingsModal, WalletModal, type AdminUnlockedPayload} from './components/Modals';
 import {ProfileView} from './components/ProfileView';
 import {ReferralsView} from './components/ReferralsView';
 import {SplashScreen} from './components/SplashScreen';
@@ -16,8 +16,9 @@ import {MineSlotGame} from './components/games/MineSlotGame';
 import {PickaxeGame} from './components/games/PickaxeGame';
 import {ChanceGame, PvpWheelGame, UfcGame} from './components/games/QuickGames';
 import {UpgraderGame} from './components/games/UpgraderGame';
+import {ROLE_META} from './data/catalog';
 import {useGameStore} from './store/useGameStore';
-import type {GameId, MainTab} from './types/app';
+import type {GameId, MainTab, PermissionKey, StaffRole} from './types/app';
 
 const GAME_NAMES: Record<GameId, string> = {
   crash: 'Ракетка (Crash)',
@@ -35,9 +36,18 @@ export default function App() {
   const store = useGameStore();
   const {state} = store;
 
-  // Server-issued admin session token kept strictly in React memory (never persisted to localStorage)
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const adminUnlocked = Boolean(adminToken);
+  // Server-issued admin session kept strictly in React memory (never persisted to localStorage)
+  const [adminSession, setAdminSession] = useState<{
+    token: string;
+    role: 'owner' | 'admin' | 'moderator' | 'support';
+    handle: string;
+    name: string;
+  } | null>(null);
+  const [ownerPreviewRole, setOwnerPreviewRole] = useState<StaffRole>('owner');
+  const adminToken = adminSession?.token || null;
+  const adminUnlocked = Boolean(adminSession);
+  const verifiedRole: StaffRole = adminSession?.role || 'player';
+  const effectiveAdminRole: StaffRole = verifiedRole === 'owner' ? ownerPreviewRole : verifiedRole;
 
   const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
@@ -102,14 +112,29 @@ export default function App() {
     }
   };
 
-  const handleAdminUnlocked = (token: string) => {
-    setAdminToken(token);
+  const handleAdminUnlocked = (payload: AdminUnlockedPayload) => {
+    setAdminSession({
+      token: payload.token,
+      role: payload.role,
+      handle: payload.handle,
+      name: payload.name,
+    });
+    setOwnerPreviewRole(payload.role);
+    if (payload.rolePermissions) {
+      store.syncRolePermissions(
+        payload.rolePermissions as Record<'admin' | 'moderator' | 'support', PermissionKey[]>
+      );
+    }
+    store.setActiveRoleOverride(payload.role);
     setModal(null);
     setActiveTab('admin');
     setActiveGame(null);
     setSelectedCaseId(null);
     setShowReferrals(false);
-    store.showToast('Панель управления разблокирована', 'gold');
+    store.showToast(
+      `Вход выполнен: ${ROLE_META[payload.role].label}`,
+      payload.role === 'owner' ? 'gold' : 'emerald'
+    );
   };
 
   const handleLockAdmin = () => {
@@ -119,7 +144,9 @@ export default function App() {
         headers: {Authorization: `Bearer ${adminToken}`},
       }).catch(() => {});
     }
-    setAdminToken(null);
+    setAdminSession(null);
+    setOwnerPreviewRole('owner');
+    store.setActiveRoleOverride('player');
     setActiveTab('home');
     store.showToast('Панель управления заблокирована', 'gold');
   };
@@ -154,7 +181,7 @@ export default function App() {
         unreadSupport={unreadSupport}
         unreadAdminTickets={unreadAdminTickets}
         canAccessAdmin={adminUnlocked}
-        activeRole={state.activeRoleOverride}
+        activeRole={verifiedRole}
         onSelect={navigateTab}
       />
 
@@ -213,6 +240,7 @@ export default function App() {
                       balance={state.balance}
                       soundEnabled={state.soundEnabled}
                       userName={state.userName}
+                      rtpPct={store.rtpConfig.crash}
                       spendStars={store.spendStars}
                       creditWin={store.creditWin}
                       showToast={store.showToast}
@@ -223,6 +251,7 @@ export default function App() {
                       mode="mineslot"
                       balance={state.balance}
                       soundEnabled={state.soundEnabled}
+                      rtpPct={store.rtpConfig.mineslot}
                       spendStars={store.spendStars}
                       creditWin={store.creditWin}
                       showToast={store.showToast}
@@ -241,6 +270,7 @@ export default function App() {
                     <UpgraderGame
                       balance={state.balance}
                       soundEnabled={state.soundEnabled}
+                      rtpPct={store.rtpConfig.upgrader}
                       spendStars={store.spendStars}
                       addGiftToInventory={store.addGiftToInventory}
                       showToast={store.showToast}
@@ -259,6 +289,9 @@ export default function App() {
                     <PvpWheelGame
                       balance={state.balance}
                       soundEnabled={state.soundEnabled}
+                      userName={state.userName}
+                      userHandle={state.userHandle}
+                      tgUserId={state.tgUserId}
                       spendStars={store.spendStars}
                       creditWin={store.creditWin}
                       showToast={store.showToast}
@@ -268,6 +301,7 @@ export default function App() {
                     <ChanceGame
                       balance={state.balance}
                       soundEnabled={state.soundEnabled}
+                      rtpPct={store.rtpConfig.chance}
                       spendStars={store.spendStars}
                       creditWin={store.creditWin}
                       showToast={store.showToast}
@@ -278,6 +312,7 @@ export default function App() {
                       mode="mines"
                       balance={state.balance}
                       soundEnabled={state.soundEnabled}
+                      rtpPct={store.rtpConfig.mineslot}
                       spendStars={store.spendStars}
                       creditWin={store.creditWin}
                       showToast={store.showToast}
@@ -307,6 +342,7 @@ export default function App() {
               {activeTab === 'leaders' && (
                 <LeadersView
                   players={state.players}
+                  userHandle={state.userHandle}
                   onPlayNow={() => navigateTab('home')}
                 />
               )}
@@ -321,6 +357,7 @@ export default function App() {
                   onCreateTicket={store.createSupportTicket}
                   onSendMessage={store.sendTicketMessage}
                   onMarkRead={store.markTicketRead}
+                  onRefresh={store.refreshUserTickets}
                 />
               )}
 
@@ -374,24 +411,45 @@ export default function App() {
                   />
                 ))}
 
-              {activeTab === 'admin' && adminToken && (
+              {activeTab === 'admin' && adminSession && (
                 <AdminPanel
-                  adminToken={adminToken}
-                  activeRole={state.activeRoleOverride}
+                  adminToken={adminSession.token}
+                  verifiedRole={adminSession.role}
+                  staffHandle={adminSession.handle}
+                  staffName={adminSession.name}
+                  activeRole={effectiveAdminRole}
                   isTelegramApp={state.isTelegramApp}
                   players={state.players}
                   tickets={state.tickets}
                   withdrawals={state.withdrawals}
                   banners={state.banners}
                   vouchers={state.vouchers}
+                  giveaways={state.giveaways}
                   transactions={state.transactions}
                   gameStats={state.gameStats}
                   auditLogs={state.auditLogs}
                   disabledGames={state.disabledGames}
                   disabledCases={state.disabledCases}
                   rolePermissions={state.rolePermissions}
-                  hasPermission={store.hasPermission}
-                  onChangeActiveRole={store.setActiveRoleOverride}
+                  rtpConfig={store.rtpConfig}
+                  onSyncRtpConfig={store.syncServerRtpConfig}
+                  onSyncPlayers={store.syncServerPlayers}
+                  onSyncTickets={store.syncServerTickets}
+                  onSyncVouchers={store.syncServerVouchers}
+                  onSyncWithdrawals={store.syncServerWithdrawals}
+                  onSyncGiveaways={store.syncServerGiveaways}
+                  hasPermission={(perm: PermissionKey) => {
+                    if (effectiveAdminRole === 'owner') return true;
+                    if (effectiveAdminRole === 'player') return false;
+                    return (
+                      state.rolePermissions[effectiveAdminRole] ||
+                      ROLE_META[effectiveAdminRole].defaultPerms
+                    ).includes(perm);
+                  }}
+                  onChangeActiveRole={(nextRole) => {
+                    if (verifiedRole !== 'owner') return;
+                    setOwnerPreviewRole(nextRole);
+                  }}
                   onLockAdmin={handleLockAdmin}
                   onToggleGame={store.toggleGameEnabled}
                   onToggleCase={store.toggleCaseEnabled}
@@ -403,6 +461,7 @@ export default function App() {
                   onUpdateNote={store.updatePlayerNote}
                   onResetTurnover={store.resetPlayerTurnover}
                   onAddPlayer={store.addPlayerOrStaff}
+                  onRemovePlayer={store.removePlayer}
                   onSendTicketMessage={store.sendTicketMessage}
                   onSetTicketStatus={store.setTicketStatus}
                   onGrantBonus={store.grantSupportBonus}
@@ -428,7 +487,7 @@ export default function App() {
         unreadSupport={unreadSupport}
         unreadAdminTickets={unreadAdminTickets}
         canAccessAdmin={adminUnlocked}
-        activeRole={state.activeRoleOverride}
+        activeRole={verifiedRole}
         onSelect={navigateTab}
       />
 

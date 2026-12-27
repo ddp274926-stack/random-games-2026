@@ -64,11 +64,19 @@ export function ModalShell({title, onClose, children}: ModalShellProps) {
   );
 }
 
+export interface AdminUnlockedPayload {
+  token: string;
+  role: 'owner' | 'admin' | 'moderator' | 'support';
+  handle: string;
+  name: string;
+  rolePermissions?: Record<'admin' | 'moderator' | 'support', string[]>;
+}
+
 export function AdminLockModal({
   onUnlocked,
   onClose,
 }: {
-  onUnlocked: (token: string) => void;
+  onUnlocked: (payload: AdminUnlockedPayload) => void;
   onClose: () => void;
 }) {
   const [loadingStatus, setLoadingStatus] = useState(true);
@@ -123,20 +131,33 @@ export function AdminLockModal({
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({password: passcode.trim()}),
       });
-      const data = (await resp.json().catch(() => ({}))) as {token?: string; error?: string};
+      const data = (await resp.json().catch(() => ({}))) as {
+        token?: string;
+        role?: 'owner' | 'admin' | 'moderator' | 'support';
+        handle?: string;
+        name?: string;
+        rolePermissions?: Record<'admin' | 'moderator' | 'support', string[]>;
+        error?: string;
+      };
       if (resp.status === 429) {
         setError('Слишком много запросов. Подождите 30–60 секунд и попробуйте снова.');
         setBusy(false);
         return;
       }
-      if (!resp.ok || !data.token) {
+      if (!resp.ok || !data.token || !data.role) {
         setError(data.error || 'Неверный код доступа');
         setBusy(false);
         return;
       }
       setPasscode('');
       setConfirmPasscode('');
-      onUnlocked(data.token);
+      onUnlocked({
+        token: data.token,
+        role: data.role,
+        handle: data.handle || '@staff',
+        name: data.name || '',
+        rolePermissions: data.rolePermissions,
+      });
     } catch {
       setError('Ошибка соединения с сервером');
     } finally {
@@ -159,8 +180,8 @@ export function AdminLockModal({
             </span>
             <p className="text-xs text-[#b5c2c5] leading-relaxed">
               {needsSetup
-                ? 'Задайте один пароль для входа (логин не требуется). Введите его одинаково в оба поля ниже.'
-                : 'Введите код доступа, чтобы открыть панель управления Vortex Stars.'}
+                ? 'Задайте пароль владельца для входа (логин не требуется). Введите его одинаково в оба поля ниже.'
+                : 'Введите пароль владельца или персональный код сотрудника (SUP-XXXXXX, MOD-XXXXXX, ADM-XXXXXX).'}
             </p>
           </div>
 

@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Clock} from 'lucide-react';
-import {CRASH_BOT_PLAYERS} from '../../data/catalog';
 import {formatStars, round2} from '../../store/useGameStore';
 import {soundFX} from '../../utils/sound';
 import {StarGlyph} from '../GiftIcon';
@@ -22,30 +21,18 @@ interface CrashGameProps {
   balance: number;
   soundEnabled: boolean;
   userName: string;
+  rtpPct?: number;
   spendStars: (amount: number, title: string, subtitle: string) => boolean;
   creditWin: (amount: number, title: string, subtitle: string) => void;
   showToast: (text: string, tone?: 'emerald' | 'gold' | 'red') => void;
 }
 
-function generateCrashPoint(): number {
+function generateCrashPoint(rtpPct = 94): number {
+  const safeRtp = Math.min(99, Math.max(50, Number(rtpPct) || 94)) / 100;
   const r = Math.random();
-  if (r < 0.08) return round2(1.0 + Math.random() * 0.14);
-  if (r < 0.56) return round2(1.15 + Math.random() * 1.15);
-  if (r < 0.85) return round2(2.3 + Math.random() * 2.5);
-  return round2(4.8 + Math.random() * 7.5);
-}
-
-function generateBots(): Participant[] {
-  const count = 3 + Math.floor(Math.random() * 2);
-  const shuffled = [...CRASH_BOT_PLAYERS].sort(() => Math.random() - 0.5).slice(0, count);
-  return shuffled.map((p, idx) => ({
-    id: `bot-${idx}-${Date.now()}`,
-    name: p.name,
-    color: p.color,
-    initials: p.initials,
-    bet: [10, 25, 50, 125, 300][Math.floor(Math.random() * 5)],
-    target: round2(1.14 + Math.random() * 2.9),
-  }));
+  if (r < Math.max(0.02, 1 - safeRtp)) return round2(1.0 + Math.random() * 0.08);
+  const raw = safeRtp / Math.max(0.04, 1 - r);
+  return round2(Math.min(25, Math.max(1.02, raw)));
 }
 
 function historyColor(val: number): string {
@@ -70,6 +57,7 @@ export function CrashGame({
   balance,
   soundEnabled,
   userName,
+  rtpPct = 94,
   spendStars,
   creditWin,
   showToast,
@@ -85,7 +73,7 @@ export function CrashGame({
   const [activeBet, setActiveBet] = useState<number | null>(null);
   const [cashedOutAt, setCashedOutAt] = useState<number | null>(null);
   const [roundNum, setRoundNum] = useState(8813);
-  const [participants, setParticipants] = useState<Participant[]>(() => generateBots());
+  const [participants, setParticipants] = useState<Participant[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rocketRef = useRef<HTMLDivElement | null>(null);
@@ -279,20 +267,11 @@ export function CrashGame({
         ctx.stroke();
         ctx.restore();
 
-        // Throttle React state sync (~10Hz) for cashout button & bot list
+        // Throttle React state sync (~10Hz) for cashout button
         if (now - lastUiSyncRef.current > 95) {
           lastUiSyncRef.current = now;
           const mRounded = round2(m);
           setMultiplier(mRounded);
-
-          setParticipants((prev) =>
-            prev.map((p) => {
-              if (!p.isMe && !p.cashedAt && mRounded >= p.target && mRounded < crashPointRef.current) {
-                return {...p, cashedAt: p.target};
-              }
-              return p;
-            })
-          );
 
           if (
             activeBetRef.current &&
@@ -384,7 +363,7 @@ export function CrashGame({
           soundFX.tick(soundRef.current);
         } else {
           window.clearInterval(timer);
-          crashPointRef.current = generateCrashPoint();
+          crashPointRef.current = generateCrashPoint(rtpPct);
           setMultiplier(1.0);
           multRef.current = 1.0;
           cashedRef.current = false;
@@ -410,7 +389,7 @@ export function CrashGame({
         setActiveBet(null);
         setCashedOutAt(null);
         setRoundNum((r) => r + 1);
-        setParticipants(generateBots());
+        setParticipants([]);
         setPhase('waiting');
       }, 2600);
     }
@@ -522,7 +501,7 @@ export function CrashGame({
                   {countdown}
                 </p>
                 <p className="text-xs font-semibold text-emerald-200/80 mt-2">
-                  Запуск 60 FPS · раунд #{roundNum}
+                  Запуск · раунд #{roundNum}
                 </p>
               </div>
             )}
@@ -680,7 +659,12 @@ export function CrashGame({
         </div>
 
         <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
-          {participants.map((p) => {
+          {participants.length === 0 ? (
+            <div className="rounded-2xl bg-[#161e21] px-4 py-8 text-center text-xs text-[#8b9a9e]">
+              Ожидание ставок
+            </div>
+          ) : (
+            participants.map((p) => {
             const won = Boolean(p.cashedAt);
             const lost = phase === 'crashed' && !p.cashedAt;
             return (
@@ -712,7 +696,8 @@ export function CrashGame({
                 </div>
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </div>
     </div>

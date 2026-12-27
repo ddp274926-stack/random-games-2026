@@ -1,5 +1,5 @@
 import {motion} from 'framer-motion';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {Info, Trophy, UserPlus} from 'lucide-react';
 import {ROLE_META} from '../data/catalog';
 import {formatStars} from '../store/useGameStore';
@@ -8,20 +8,81 @@ import {StarGlyph} from './GiftIcon';
 
 interface LeadersViewProps {
   players: ManagedPlayer[];
+  userHandle?: string;
   onPlayNow: () => void;
 }
 
-export function LeadersView({players, onPlayNow}: LeadersViewProps) {
+export function LeadersView({players, userHandle, onPlayNow}: LeadersViewProps) {
   const [mode, setMode] = useState<'general' | 'pvp'>('general');
   const [showInfo, setShowInfo] = useState(false);
+  const [serverLeaders, setServerLeaders] = useState<ManagedPlayer[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const resp = await fetch('/api/leaderboard', {cache: 'no-store'});
+        if (!resp.ok) return;
+        const data = (await resp.json()) as {players?: Array<Partial<ManagedPlayer>>};
+        if (cancelled || !Array.isArray(data.players)) return;
+        const mapped: ManagedPlayer[] = data.players.map((p) => ({
+          id: p.id || `pl-${p.handle}`,
+          name: p.name || 'Игрок',
+          handle: p.handle || '@player',
+          photoUrl: p.photoUrl,
+          avatarColor: p.avatarColor || 'from-[#19f0a4] to-teal-800',
+          balance: 0,
+          totalTurnover: Number(p.totalTurnover) || 0,
+          pvpTurnover: Number(p.pvpTurnover) || 0,
+          winsCount: Number(p.winsCount) || 0,
+          bestWin: Number(p.bestWin) || 0,
+          role: p.role || 'player',
+          banned: false,
+          withdrawFrozen: false,
+          note: '',
+          joinedAt: Date.now(),
+          lastActiveAt: Date.now(),
+          isCurrentUser: Boolean(
+            userHandle && p.handle && p.handle.toLowerCase() === userHandle.toLowerCase()
+          ),
+        }));
+        setServerLeaders(mapped);
+      } catch {
+        // ignore transient error
+      }
+    };
+    void load();
+    const iv = window.setInterval(() => void load(), 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(iv);
+    };
+  }, [userHandle]);
 
   const ranked = useMemo(() => {
+    const byHandle = new Map<string, ManagedPlayer>();
+    for (const p of [...players, ...serverLeaders]) {
+      if (p.banned) continue;
+      const key = p.handle.toLowerCase();
+      const prev = byHandle.get(key);
+      if (!prev) {
+        byHandle.set(key, p);
+      } else {
+        byHandle.set(key, {
+          ...prev,
+          totalTurnover: Math.max(prev.totalTurnover, p.totalTurnover),
+          pvpTurnover: Math.max(prev.pvpTurnover, p.pvpTurnover),
+          winsCount: Math.max(prev.winsCount, p.winsCount),
+          bestWin: Math.max(prev.bestWin, p.bestWin),
+          isCurrentUser: Boolean(prev.isCurrentUser || p.isCurrentUser),
+        });
+      }
+    }
     const scoreOf = (p: ManagedPlayer) => (mode === 'general' ? p.totalTurnover : p.pvpTurnover);
-    return [...players]
-      .filter((p) => !p.banned)
+    return [...byHandle.values()]
       .filter((p) => scoreOf(p) > 0)
       .sort((a, b) => scoreOf(b) - scoreOf(a));
-  }, [players, mode]);
+  }, [players, serverLeaders, mode]);
 
   const first = ranked[0] || null;
   const second = ranked[1] || null;

@@ -37,7 +37,11 @@ export type GiftIconKey =
   | 'coffee'
   | 'pickaxe'
   | 'balloon'
-  | 'lollipop';
+  | 'lollipop'
+  | 'instantRamen'
+  | 'snakeBox'
+  | 'deskCalendar'
+  | 'retroWatch';
 
 export interface GiftDefinition {
   id: string;
@@ -46,6 +50,17 @@ export interface GiftDefinition {
   rarity: GiftRarity;
   icon: GiftIconKey;
   isNft?: boolean;
+  nftSerial?: string;
+  nftBackdrop?: string;
+}
+
+export interface RtpConfig {
+  upgrader: number;
+  crash: number;
+  mineslot: number;
+  pickaxe: number;
+  chance: number;
+  ufc: number;
 }
 
 export interface OwnedGift {
@@ -108,6 +123,13 @@ export interface RefCode {
   createdAt: number;
 }
 
+export interface GiveawayChannel {
+  id: string;
+  chatId: string;
+  title: string;
+  url: string;
+}
+
 export interface Giveaway {
   id: string;
   title: string;
@@ -115,6 +137,9 @@ export interface Giveaway {
   participants: number;
   endsAt: number;
   status: 'active' | 'finished';
+  requiredChannels?: GiveawayChannel[];
+  participantIds?: string[];
+  createdBy?: string;
 }
 
 export type SupportCategory = 'balance' | 'games' | 'cases' | 'referrals' | 'other';

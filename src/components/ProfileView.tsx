@@ -54,7 +54,7 @@ interface ProfileViewProps {
   giveaways: Giveaway[];
   nftRefCheck: NftRefVerification;
   onClaimRakeback: () => void;
-  onRedeemVoucher: (code: string) => boolean;
+  onRedeemVoucher: (code: string) => Promise<boolean> | boolean;
   onSellGift: (instanceId: string) => void;
   onToggleLock: (instanceId: string) => void;
   onOpenReferrals: () => void;
@@ -271,7 +271,7 @@ export function ProfileView({
                 >
                   <div className="w-full flex items-center justify-between">
                     <span className="text-[10px] font-bold text-[#19f0a4]">
-                      {g.isNft ? 'NFT' : 'Подарок'}
+                      {g.isNft || g.price >= 250 ? 'NFT' : 'Подарок'}
                     </span>
                     <button
                       type="button"
@@ -285,21 +285,19 @@ export function ProfileView({
                   <GiftIcon name={g.icon} className="w-16 h-16" />
                   <p className="text-xs font-bold text-white truncate max-w-full">{g.name}</p>
                   <div className="w-full space-y-1.5">
-                    {g.isNft && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const res = onRequestNftWithdraw(g.instanceId);
-                          if (!res.ok && res.reason === 'requires_ref') {
-                            setLockedNftGift(g);
-                          }
-                        }}
-                        className="w-full h-8 rounded-xl bg-[#19f0a4]/18 hover:bg-[#19f0a4]/28 border border-[#19f0a4]/35 text-[11px] font-extrabold text-[#19f0a4] flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <ArrowUpRight className="w-3 h-3" />
-                        <span>Вывести NFT</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = onRequestNftWithdraw(g.instanceId);
+                        if (!res.ok && res.reason === 'requires_ref') {
+                          setLockedNftGift(g);
+                        }
+                      }}
+                      className="w-full h-8 rounded-xl bg-[#19f0a4]/18 hover:bg-[#19f0a4]/28 border border-[#19f0a4]/35 text-[11px] font-extrabold text-[#19f0a4] flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <ArrowUpRight className="w-3 h-3" />
+                      <span>Вывести NFT</span>
+                    </button>
                     <button
                       type="button"
                       disabled={g.locked}
@@ -404,8 +402,8 @@ export function ProfileView({
           />
           <button
             type="button"
-            onClick={() => {
-              if (onRedeemVoucher(voucherInput)) setVoucherInput('');
+            onClick={async () => {
+              if (await onRedeemVoucher(voucherInput)) setVoucherInput('');
             }}
             className="btn-shimmer h-11 px-5 rounded-2xl emerald-cta text-xs font-extrabold shrink-0 cursor-pointer"
           >
@@ -422,15 +420,18 @@ export function ProfileView({
             Накоплено с оборота ({rank.label}):{' '}
             <strong className="text-[#19f0a4] tabular-nums">{formatStars(rakeback)} Stars</strong>
           </p>
+          <p className="text-[11px] text-[#8b9a9e] mt-0.5">
+            {new Date().getDay() === 6 ? 'Сегодня суббота — можно забрать' : 'Доступно каждую субботу'}
+          </p>
         </div>
         <motion.button
           type="button"
           whileTap={{scale: 0.94}}
-          disabled={rakeback < 0.1}
+          disabled={rakeback < 0.1 || new Date().getDay() !== 6}
           onClick={onClaimRakeback}
           className="btn-shimmer h-10 px-5 rounded-full emerald-cta text-xs font-extrabold cursor-pointer disabled:opacity-45 shrink-0"
         >
-          Забрать
+          {new Date().getDay() === 6 ? 'Забрать' : 'В субботу'}
         </motion.button>
       </section>
 

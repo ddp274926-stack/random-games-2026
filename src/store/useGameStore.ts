@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   DEFAULT_BANNERS,
+  DEFAULT_RTP_CONFIG,
   DEFAULT_VOUCHERS,
   getRankForXp,
   GIFT_BY_ID,
@@ -8,6 +9,7 @@ import {
   INITIAL_TICKETS,
   ROLE_META,
 } from '../data/catalog';
+import {getOrCreateClientId} from '../utils/clientId';
 import type {
   AuditLogEntry,
   BannerTheme,
@@ -24,6 +26,7 @@ import type {
   PermissionKey,
   PromoBanner,
   RefCode,
+  RtpConfig,
   StaffRole,
   SupportCategory,
   SupportStatus,
@@ -207,7 +210,7 @@ function makeInitialState(): PersistedState {
     tickets: INITIAL_TICKETS,
     totalRefEarned: 0,
     totalReferrals: 0,
-    activeRoleOverride: 'owner',
+    activeRoleOverride: 'player',
     rolePermissions: {
       admin: [...ROLE_META.admin.defaultPerms],
       moderator: [...ROLE_META.moderator.defaultPerms],
@@ -229,7 +232,7 @@ function makeInitialState(): PersistedState {
         pvpTurnover: 0,
         winsCount: 0,
         bestWin: 0,
-        role: 'owner',
+        role: 'player',
         banned: false,
         withdrawFrozen: false,
         tgPremiumRefVerified: false,
@@ -328,6 +331,7 @@ export function useGameStore() {
   stateRef.current = state;
   const lastCheckinKeyRef = useRef('');
   const [toast, setToast] = useState<{id: number; text: string; tone?: 'emerald' | 'gold' | 'red'} | null>(null);
+  const [rtpConfig, setRtpConfig] = useState<RtpConfig>(() => ({...DEFAULT_RTP_CONFIG}));
 
   // Sync real Telegram Mini App user profile when launched inside Telegram
   useEffect(() => {
@@ -364,6 +368,169 @@ export function useGameStore() {
       // ignore storage quota errors
     }
   }, [state]);
+
+  // Sync real user profile with shared server database (cross-device PC <-> Phone)
+  useEffect(() => {
+    const clientId = getOrCreateClientId(state.tgUserId);
+    let cancelled = false;
+    const syncProfile = async () => {
+      try {
+        const resp = await fetch('/api/sync/profile', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            clientId,
+            tgId: stateRef.current.tgUserId,
+            name: stateRef.current.userName,
+            handle: stateRef.current.userHandle,
+            photoUrl: stateRef.current.tgPhotoUrl || undefined,
+            balance: stateRef.current.balance,
+            totalTurnover: stateRef.current.totalTurnover,
+            pvpTurnover: stateRef.current.pvpTurnover,
+            winsCount: stateRef.current.winsCount,
+            bestWin: stateRef.current.bestWin,
+          }),
+        });
+        if (!resp.ok || cancelled) return;
+        const data = (await resp.json().catch(() => ({}))) as {
+          balanceDelta?: number;
+          banned?: boolean;
+          withdrawFrozen?: boolean;
+          tgPremiumRefVerified?: boolean;
+          nftProfileFriendVerified?: boolean;
+        };
+        const delta = Number(data.balanceDelta) || 0;
+        if (
+          delta !== 0 ||
+          typeof data.banned === 'boolean' ||
+          typeof data.withdrawFrozen === 'boolean'
+        ) {
+          setState((prev) => {
+            const nextBal = delta !== 0 ? Math.max(0, round2(prev.balance + delta)) : prev.balance;
+            return {
+              ...prev,
+              balance: nextBal,
+              nftRefCheck: {
+                ...prev.nftRefCheck,
+                premiumFriendInvited: Boolean(data.tgPremiumRefVerified ?? prev.nftRefCheck.premiumFriendInvited),
+                friendHasNftInProfile: Boolean(data.nftProfileFriendVerified ?? prev.nftRefCheck.friendHasNftInProfile),
+              },
+              transactions:
+                delta !== 0
+                  ? addTx(
+                      prev,
+                      delta > 0 ? 'bonus' : 'admin',
+                      delta > 0 ? 'Начисление от администрации' : 'Корректировка баланса',
+                      'Синхронизация с сервером',
+                      delta
+                    )
+                  : prev.transactions,
+              players: prev.players.map((p) =>
+                p.isCurrentUser
+                  ? {
+                      ...p,
+                      balance: nextBal,
+                      banned: data.banned ?? p.banned,
+                      withdrawFrozen: data.withdrawFrozen ?? p.withdrawFrozen,
+                      tgPremiumRefVerified: data.tgPremiumRefVerified ?? p.tgPremiumRefVerified,
+                      nftProfileFriendVerified: data.nftProfileFriendVerified ?? p.nftProfileFriendVerified,
+                    }
+                  : p
+              ),
+            };
+          });
+        }
+      } catch {
+        // ignore transient network failure
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      void syncProfile();
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    state.userHandle,
+    state.userName,
+    state.tgUserId,
+    state.balance,
+    state.totalTurnover,
+    state.winsCount,
+    state.bestWin,
+  ]);
+
+  // Load shared giveaways from server on mount
+  const refreshGiveaways = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/giveaways');
+      if (!resp.ok) return;
+      const data = (await resp.json().catch(() => ({}))) as {giveaways?: Giveaway[]};
+      if (Array.isArray(data.giveaways)) {
+        const clientId = getOrCreateClientId(stateRef.current.tgUserId);
+        const joined = data.giveaways
+          .filter((gw) => Array.isArray(gw.participantIds) && gw.participantIds.includes(clientId))
+          .map((gw) => gw.id);
+        setState((prev) => ({
+          ...prev,
+          giveaways: data.giveaways!,
+          joinedGiveawayIds: Array.from(new Set([...prev.joinedGiveawayIds, ...joined])),
+        }));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Load user's own support tickets from server so PC <-> Phone stay synced
+  const refreshUserTickets = useCallback(async () => {
+    try {
+      const clientId = getOrCreateClientId(stateRef.current.tgUserId);
+      const resp = await fetch(`/api/support/tickets?clientId=${encodeURIComponent(clientId)}`);
+      if (!resp.ok) return;
+      const data = (await resp.json().catch(() => ({}))) as {tickets?: SupportTicket[]};
+      if (Array.isArray(data.tickets)) {
+        setState((prev) => {
+          const serverIds = new Set(data.tickets!.map((t) => t.id));
+          const others = prev.tickets.filter((t) => !serverIds.has(t.id) && t.userHandle !== prev.userHandle);
+          return {
+            ...prev,
+            tickets: [...data.tickets!, ...others],
+          };
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const refreshRtpConfig = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/config/rtp');
+      if (!resp.ok) return;
+      const data = (await resp.json().catch(() => ({}))) as {rtpConfig?: Partial<RtpConfig>};
+      if (data.rtpConfig && typeof data.rtpConfig === 'object') {
+        setRtpConfig((prev) => ({
+          upgrader: Number(data.rtpConfig?.upgrader) || prev.upgrader,
+          crash: Number(data.rtpConfig?.crash) || prev.crash,
+          mineslot: Number(data.rtpConfig?.mineslot) || prev.mineslot,
+          pickaxe: Number(data.rtpConfig?.pickaxe) || prev.pickaxe,
+          chance: Number(data.rtpConfig?.chance) || prev.chance,
+          ufc: Number(data.rtpConfig?.ufc) || prev.ufc,
+        }));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshGiveaways();
+    void refreshUserTickets();
+    void refreshRtpConfig();
+  }, [refreshGiveaways, refreshUserTickets, refreshRtpConfig]);
 
   // Report basic session telemetry to Express server for Owner DATA & anti-fraud view
   useEffect(() => {
@@ -627,6 +794,10 @@ export function useGameStore() {
   }, []);
 
   const claimRakeback = useCallback(() => {
+    if (new Date().getDay() !== 6) {
+      showToast('Рейкбек можно забрать каждую субботу', 'gold');
+      return;
+    }
     setState((prev) => {
       if (prev.rakeback < 0.1) return prev;
       const rank = getRankForXp(prev.xp);
@@ -673,9 +844,9 @@ export function useGameStore() {
     return true;
   }, [showToast]);
 
-  /* Vouchers (Available from Bronze 1+) */
+  /* Vouchers (Server-verified across PC & Phone, available from Bronze 1+) */
   const redeemVoucher = useCallback(
-    (rawCode: string) => {
+    async (rawCode: string): Promise<boolean> => {
       const code = rawCode.trim().toUpperCase();
       if (!code) {
         showToast('Введите код ваучера', 'red');
@@ -686,35 +857,53 @@ export function useGameStore() {
         showToast('Ваучеры доступны с ранга Бронза 1', 'red');
         return false;
       }
-      const found = stateRef.current.vouchers.find((v) => v.code.toUpperCase() === code);
-      if (!found || !found.active) {
-        showToast('Ваучер не найден или деактивирован', 'red');
-        return false;
-      }
-      if (found.usedBySelf) {
-        showToast('Вы уже активировали этот ваучер', 'gold');
-        return false;
-      }
-      if (found.usedCount >= found.maxUses) {
-        showToast('Лимит активаций ваучера исчерпан', 'red');
-        return false;
-      }
-      setState((prev) => {
-        const nextBalance = round2(prev.balance + found.rewardStars);
-        return {
-          ...prev,
-          balance: nextBalance,
-          totalActions: prev.totalActions + 1,
-          depositsCount: prev.depositsCount + 1,
-          vouchers: prev.vouchers.map((v) =>
-            v.id === found.id ? {...v, usedCount: v.usedCount + 1, usedBySelf: true} : v
-          ),
-          players: syncSelfPlayer(prev, {balance: nextBalance}),
-          transactions: addTx(prev, 'bonus', `Ваучер ${found.code}`, 'Активация промо-ваучера', found.rewardStars),
+      const clientId = getOrCreateClientId(stateRef.current.tgUserId);
+      try {
+        const resp = await fetch('/api/vouchers/redeem', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            code,
+            clientId,
+            tgId: stateRef.current.tgUserId,
+          }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          code?: string;
+          rewardStars?: number;
+          voucher?: Voucher;
+          error?: string;
         };
-      });
-      showToast(`Ваучер ${found.code}: +${formatStars(found.rewardStars)} Stars!`, 'emerald');
-      return true;
+        if (!resp.ok || !data.ok || !data.rewardStars) {
+          showToast(data.error || 'Ваучер не найден или деактивирован', 'red');
+          return false;
+        }
+        const reward = Number(data.rewardStars);
+        const redeemedCode = data.code || code;
+        setState((prev) => {
+          const nextBalance = round2(prev.balance + reward);
+          const exists = data.voucher && prev.vouchers.some((v) => v.id === data.voucher!.id);
+          return {
+            ...prev,
+            balance: nextBalance,
+            totalActions: prev.totalActions + 1,
+            depositsCount: prev.depositsCount + 1,
+            vouchers: data.voucher
+              ? exists
+                ? prev.vouchers.map((v) => (v.id === data.voucher!.id ? data.voucher! : v))
+                : [data.voucher, ...prev.vouchers]
+              : prev.vouchers,
+            players: syncSelfPlayer(prev, {balance: nextBalance}),
+            transactions: addTx(prev, 'bonus', `Ваучер ${redeemedCode}`, 'Активация промо-ваучера', reward),
+          };
+        });
+        showToast(`Ваучер ${redeemedCode}: +${formatStars(reward)} Stars!`, 'emerald');
+        return true;
+      } catch {
+        showToast('Ошибка связи с сервером при активации ваучера', 'red');
+        return false;
+      }
     },
     [showToast]
   );
@@ -792,6 +981,7 @@ export function useGameStore() {
       }
 
       const reqId = `NFT-${Math.floor(1000 + Math.random() * 8900)}`;
+      const clientId = getOrCreateClientId(stateRef.current.tgUserId);
       setState((prev) => {
         const req: WithdrawalRequest = {
           id: reqId,
@@ -812,6 +1002,20 @@ export function useGameStore() {
           transactions: addTx(prev, 'withdraw', `Заявка на вывод NFT ${reqId}`, gift.name, -gift.price, 'Ожидает отправки подарка администратором.'),
         };
       });
+      fetch('/api/withdrawals', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          id: reqId,
+          clientId,
+          playerId: 'player-self',
+          playerName: stateRef.current.userName,
+          playerHandle: stateRef.current.userHandle,
+          amount: gift.price,
+          method: 'STARS',
+          destination: `NFT: ${gift.name} → ${stateRef.current.userHandle}`,
+        }),
+      }).catch(() => {});
       showToast(`Заявка ${reqId} на вывод NFT отправлена!`, 'emerald');
       return {ok: true};
     },
@@ -869,13 +1073,35 @@ export function useGameStore() {
             tgUserId: stateRef.current.tgUserId,
             handle: stateRef.current.userHandle,
           }),
+          signal: AbortSignal.timeout(4000),
         });
-        const data = (await resp.json().catch(() => ({}))) as {invoiceUrl?: string; error?: string};
+        const data = (await resp.json().catch(() => ({}))) as {
+          invoiceUrl?: string;
+          testMode?: boolean;
+          error?: string;
+        };
         if (!resp.ok || !data.invoiceUrl) {
           return {
             status: 'failed',
             error: data.error || 'Не удалось создать счёт Telegram Stars.',
           };
+        }
+
+        if (data.testMode) {
+          setState((prev) => {
+            const nextBalance = round2(prev.balance + clean);
+            return {
+              ...prev,
+              balance: nextBalance,
+              totalDepositedStars: round2(prev.totalDepositedStars + clean),
+              totalActions: prev.totalActions + 1,
+              depositsCount: prev.depositsCount + 1,
+              players: syncSelfPlayer(prev, {balance: nextBalance}),
+              transactions: addTx(prev, 'deposit', 'Пополнение Telegram Stars', 'Зачисление Stars', clean),
+            };
+          });
+          showToast(`Пополнение баланса: +${formatStars(clean)} ★`, 'gold');
+          return {status: 'paid'};
         }
 
         const isRealTelegram = Boolean(tg?.initData || tg?.initDataUnsafe?.user);
@@ -1041,6 +1267,20 @@ export function useGameStore() {
           transactions: addTx(prev, 'withdraw', `Заявка на вывод ${reqId}`, `${method} · ${target.trim()}`, -clean, 'Ожидает проверки администратора.'),
         };
       });
+      fetch('/api/withdrawals', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          id: reqId,
+          clientId: getOrCreateClientId(stateRef.current.tgUserId),
+          playerId: 'player-self',
+          playerName: stateRef.current.userName,
+          playerHandle: stateRef.current.userHandle,
+          amount: clean,
+          method,
+          destination: target.trim(),
+        }),
+      }).catch(() => {});
       showToast(`Заявка ${reqId} на ${formatStars(clean)} Stars создана`, 'emerald');
       return true;
     },
@@ -1245,17 +1485,18 @@ export function useGameStore() {
         showToast('Недостаточно Stars', 'red');
         return false;
       }
+      const gw: Giveaway = {
+        id: `GW-${Math.floor(300 + Math.random() * 699)}`,
+        title: title.trim() || 'Быстрый розыгрыш',
+        prizeStars,
+        participants: 1,
+        endsAt: Date.now() + 1000 * 60 * 60 * 12,
+        status: 'active',
+        requiredChannels: [],
+      };
       setState((prev) => {
         if (prev.balance < prizeStars) return prev;
         const nextBalance = round2(prev.balance - prizeStars);
-        const gw: Giveaway = {
-          id: `GW-${Math.floor(300 + Math.random() * 699)}`,
-          title: title.trim() || 'Быстрый розыгрыш',
-          prizeStars,
-          participants: 1,
-          endsAt: Date.now() + 1000 * 60 * 60 * 12,
-          status: 'active',
-        };
         return {
           ...prev,
           balance: nextBalance,
@@ -1266,20 +1507,39 @@ export function useGameStore() {
           transactions: addTx(prev, 'bet', 'Создание розыгрыша', gw.title, -prizeStars),
         };
       });
+      fetch('/api/giveaways', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          title: gw.title,
+          prizeStars: gw.prizeStars,
+          durationHours: 12,
+          clientId: getOrCreateClientId(stateRef.current.tgUserId),
+          createdBy: stateRef.current.userHandle,
+        }),
+      })
+        .then((r) => r.json())
+        .then((d: {giveaway?: Giveaway}) => {
+          if (d?.giveaway) {
+            void refreshGiveaways();
+          }
+        })
+        .catch(() => {});
       showToast('Розыгрыш успешно создан', 'emerald');
       return true;
     },
-    [showToast]
+    [showToast, refreshGiveaways]
   );
 
-  /* Support */
+  /* Support (Synced with server across PC & Phone) */
   const createSupportTicket = useCallback(
     (payload: {subject: string; category: SupportCategory; message: string; linkedTxId?: string}) => {
-      const id = `VS-${Math.floor(1100 + Math.random() * 8800)}`;
+      const tempId = `VS-${Math.floor(1100 + Math.random() * 8800)}`;
       const now = Date.now();
       const rank = getRankForXp(stateRef.current.xp);
+      const clientId = getOrCreateClientId(stateRef.current.tgUserId);
       const ticket: SupportTicket = {
-        id,
+        id: tempId,
         subject: payload.subject.trim(),
         category: payload.category,
         status: 'open',
@@ -1310,8 +1570,31 @@ export function useGameStore() {
         ],
       };
       setState((prev) => ({...prev, tickets: [ticket, ...prev.tickets]}));
-      showToast(rank.vipSupport ? `VIP-тикет ${id} создан с приоритетом` : `Тикет ${id} отправлен в поддержку`, 'emerald');
-      return id;
+      fetch('/api/support/tickets', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          clientId,
+          subject: payload.subject.trim(),
+          category: payload.category,
+          message: payload.message.trim(),
+          linkedTxId: payload.linkedTxId || undefined,
+          userHandle: stateRef.current.userHandle,
+          isVip: rank.vipSupport,
+        }),
+      })
+        .then((r) => r.json())
+        .then((d: {ticket?: SupportTicket}) => {
+          if (d?.ticket) {
+            setState((prev) => ({
+              ...prev,
+              tickets: [d.ticket!, ...prev.tickets.filter((t) => t.id !== tempId && t.id !== d.ticket!.id)],
+            }));
+          }
+        })
+        .catch(() => {});
+      showToast(rank.vipSupport ? `VIP-тикет создан с приоритетом` : `Тикет отправлен в поддержку`, 'emerald');
+      return tempId;
     },
     [showToast]
   );
@@ -1344,6 +1627,16 @@ export function useGameStore() {
       }),
       auditLogs: asAgent ? pushAudit(prev, `Ответ в тикете ${ticketId}`, clean.slice(0, 32)) : prev.auditLogs,
     }));
+    if (!asAgent) {
+      fetch(`/api/support/tickets/${encodeURIComponent(ticketId)}/messages`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          clientId: getOrCreateClientId(stateRef.current.tgUserId),
+          text: clean,
+        }),
+      }).catch(() => {});
+    }
   }, []);
 
   const setTicketStatus = useCallback(
@@ -1445,6 +1738,20 @@ export function useGameStore() {
       showToast(`Режим просмотра роли: ${ROLE_META[role].label}`, 'emerald');
     },
     [showToast]
+  );
+
+  const syncRolePermissions = useCallback(
+    (perms: Record<'admin' | 'moderator' | 'support', PermissionKey[]>) => {
+      setState((prev) => ({
+        ...prev,
+        rolePermissions: {
+          admin: Array.isArray(perms.admin) ? perms.admin : prev.rolePermissions.admin,
+          moderator: Array.isArray(perms.moderator) ? perms.moderator : prev.rolePermissions.moderator,
+          support: Array.isArray(perms.support) ? perms.support : prev.rolePermissions.support,
+        },
+      }));
+    },
+    []
   );
 
   const adjustPlayerBalance = useCallback(
@@ -1553,11 +1860,10 @@ export function useGameStore() {
 
   const addPlayerOrStaff = useCallback(
     (payload: {name: string; handle: string; role: StaffRole; balance: number}) => {
-      const cleanHandle = payload.handle.trim().startsWith('@')
-        ? payload.handle.trim()
-        : `@${payload.handle.trim()}`;
+      const stripped = payload.handle.trim().replace(/^@+/, '').replace(/\s+/g, '_');
+      const cleanHandle = stripped ? `@${stripped}` : '';
       if (cleanHandle.length < 3) {
-        showToast('Укажите корректный @username', 'red');
+        showToast('Укажите корректный @username без пробелов', 'red');
         return false;
       }
       if (stateRef.current.players.some((p) => p.handle.toLowerCase() === cleanHandle.toLowerCase())) {
@@ -1595,6 +1901,22 @@ export function useGameStore() {
       }));
       showToast(`${cleanHandle} добавлен как ${ROLE_META[payload.role].label}`, 'emerald');
       return true;
+    },
+    [showToast]
+  );
+
+  const removePlayer = useCallback(
+    (playerId: string) => {
+      setState((prev) => {
+        const target = prev.players.find((p) => p.id === playerId);
+        if (!target || target.isCurrentUser) return prev;
+        return {
+          ...prev,
+          players: prev.players.filter((p) => p.id !== playerId),
+          auditLogs: pushAudit(prev, 'Удалён профиль из списка', target.handle),
+        };
+      });
+      showToast('Профиль удалён из списка', 'gold');
     },
     [showToast]
   );
@@ -1675,29 +1997,102 @@ export function useGameStore() {
   );
 
   const joinGiveaway = useCallback(
-    (giveawayId: string) => {
+    async (giveawayId: string, confirmedChannelIds: string[] = []): Promise<{ok: boolean; error?: string}> => {
       if (stateRef.current.joinedGiveawayIds.includes(giveawayId)) {
         showToast('Вы уже участвуете в этом розыгрыше', 'gold');
-        return;
+        return {ok: true};
       }
-      setState((prev) => ({
-        ...prev,
-        joinedGiveawayIds: [...prev.joinedGiveawayIds, giveawayId],
-        giveaways: prev.giveaways.map((gw) =>
-          gw.id === giveawayId ? {...gw, participants: gw.participants + 1} : gw
-        ),
-      }));
-      showToast('Вы успешно участвуете в розыгрыше!', 'emerald');
+      const clientId = getOrCreateClientId(stateRef.current.tgUserId);
+      try {
+        const resp = await fetch(`/api/giveaways/${encodeURIComponent(giveawayId)}/join`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            clientId,
+            tgId: stateRef.current.tgUserId,
+            confirmedChannelIds,
+          }),
+        });
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          giveaway?: Giveaway;
+          error?: string;
+        };
+        if (!resp.ok || !data.ok) {
+          showToast(data.error || 'Подпишитесь на обязательные каналы', 'red');
+          return {ok: false, error: data.error};
+        }
+        setState((prev) => ({
+          ...prev,
+          joinedGiveawayIds: Array.from(new Set([...prev.joinedGiveawayIds, giveawayId])),
+          giveaways: data.giveaway
+            ? prev.giveaways.map((gw) => (gw.id === giveawayId ? data.giveaway! : gw))
+            : prev.giveaways.map((gw) =>
+                gw.id === giveawayId ? {...gw, participants: gw.participants + 1} : gw
+              ),
+        }));
+        showToast('Вы успешно участвуете в розыгрыше!', 'emerald');
+        return {ok: true};
+      } catch {
+        showToast('Ошибка связи с сервером', 'red');
+        return {ok: false};
+      }
     },
     [showToast]
   );
 
+  const syncServerPlayers = useCallback((serverPlayers: ManagedPlayer[]) => {
+    setState((prev) => {
+      const self = prev.players.find((p) => p.isCurrentUser);
+      const merged = serverPlayers.map((sp) => {
+        const isMe =
+          (prev.tgUserId && sp.tgId === prev.tgUserId) ||
+          sp.handle.toLowerCase() === prev.userHandle.toLowerCase();
+        return isMe && self ? {...sp, isCurrentUser: true, balance: prev.balance} : sp;
+      });
+      if (self && !merged.some((p) => p.isCurrentUser)) {
+        merged.unshift(self);
+      }
+      return {...prev, players: merged};
+    });
+  }, []);
+
+  const syncServerTickets = useCallback((serverTickets: SupportTicket[]) => {
+    setState((prev) => ({...prev, tickets: serverTickets}));
+  }, []);
+
+  const syncServerVouchers = useCallback((serverVouchers: Voucher[]) => {
+    setState((prev) => ({...prev, vouchers: serverVouchers}));
+  }, []);
+
+  const syncServerWithdrawals = useCallback((serverWithdrawals: WithdrawalRequest[]) => {
+    setState((prev) => ({...prev, withdrawals: serverWithdrawals}));
+  }, []);
+
+  const syncServerGiveaways = useCallback((serverGiveaways: Giveaway[]) => {
+    setState((prev) => ({...prev, giveaways: serverGiveaways}));
+  }, []);
+
+  const syncServerRtpConfig = useCallback((serverRtp: RtpConfig) => {
+    setRtpConfig({...serverRtp});
+  }, []);
+
   return {
     state,
+    rtpConfig,
     toast,
     hasPermission,
     canAccessAdmin,
     showToast,
+    refreshGiveaways,
+    refreshUserTickets,
+    refreshRtpConfig,
+    syncServerPlayers,
+    syncServerTickets,
+    syncServerVouchers,
+    syncServerWithdrawals,
+    syncServerGiveaways,
+    syncServerRtpConfig,
     spendStars,
     creditWin,
     addGiftToInventory,
@@ -1733,6 +2128,7 @@ export function useGameStore() {
     grantSupportBonus,
     markTicketRead,
     setActiveRoleOverride,
+    syncRolePermissions,
     toggleGameEnabled,
     toggleCaseEnabled,
     toggleRolePermission,
@@ -1743,6 +2139,7 @@ export function useGameStore() {
     updatePlayerNote,
     resetPlayerTurnover,
     addPlayerOrStaff,
+    removePlayer,
     toggleSound,
     toggleGarland,
     rollGiftFromCase,

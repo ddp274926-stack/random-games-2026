@@ -1,5 +1,5 @@
 import {AnimatePresence, motion} from 'framer-motion';
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {
   Area,
   AreaChart,
@@ -21,12 +21,14 @@ import {
   BarChart3,
   Bot,
   Check,
+  Copy,
   Database,
   Eye,
   EyeOff,
   Gamepad2,
   Gift,
   ImagePlus,
+  KeyRound,
   LifeBuoy,
   Lock,
   LogOut,
@@ -37,6 +39,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Snowflake,
   Ticket,
   Trash2,
@@ -49,10 +52,12 @@ import {
 import {
   BANNER_THEMES,
   CASES,
+  DEFAULT_RTP_CONFIG,
   GAMES_META,
   OPERATOR_MACROS,
   PERMISSION_LABELS,
   ROLE_META,
+  RTP_GAME_META,
   SUPPORT_CATEGORIES,
 } from '../data/catalog';
 import {formatStars, round2} from '../store/useGameStore';
@@ -63,9 +68,12 @@ import type {
   BroadcastItem,
   GameId,
   GameStatBucket,
+  Giveaway,
   ManagedPlayer,
   PermissionKey,
   PromoBanner,
+  RtpConfig,
+  StaffMember,
   StaffRole,
   StarsPaymentLog,
   SupportCategory,
@@ -87,6 +95,7 @@ type AdminSection =
   | 'games'
   | 'banners'
   | 'broadcast'
+  | 'giveaways'
   | 'vouchers'
   | 'ai'
   | 'data'
@@ -94,6 +103,9 @@ type AdminSection =
 
 interface AdminPanelProps {
   adminToken: string;
+  verifiedRole: StaffRole;
+  staffHandle: string;
+  staffName: string;
   activeRole: StaffRole;
   isTelegramApp: boolean;
   players: ManagedPlayer[];
@@ -101,12 +113,20 @@ interface AdminPanelProps {
   withdrawals: WithdrawalRequest[];
   banners: PromoBanner[];
   vouchers: Voucher[];
+  giveaways: Giveaway[];
   transactions: Transaction[];
   gameStats: GameStatBucket[];
   auditLogs: AuditLogEntry[];
   disabledGames: GameId[];
   disabledCases: string[];
   rolePermissions: Record<'admin' | 'moderator' | 'support', PermissionKey[]>;
+  rtpConfig?: RtpConfig;
+  onSyncRtpConfig?: (rtp: RtpConfig) => void;
+  onSyncPlayers?: (players: ManagedPlayer[]) => void;
+  onSyncTickets?: (tickets: SupportTicket[]) => void;
+  onSyncVouchers?: (vouchers: Voucher[]) => void;
+  onSyncWithdrawals?: (withdrawals: WithdrawalRequest[]) => void;
+  onSyncGiveaways?: (giveaways: Giveaway[]) => void;
   hasPermission: (perm: PermissionKey) => boolean;
   onChangeActiveRole: (role: StaffRole) => void;
   onLockAdmin: () => void;
@@ -120,6 +140,7 @@ interface AdminPanelProps {
   onUpdateNote: (playerId: string, note: string) => void;
   onResetTurnover: (playerId: string) => void;
   onAddPlayer: (payload: {name: string; handle: string; role: StaffRole; balance: number}) => boolean;
+  onRemovePlayer?: (playerId: string) => void;
   onSendTicketMessage: (ticketId: string, text: string, asAgent: boolean) => void;
   onSetTicketStatus: (ticketId: string, status: SupportStatus) => void;
   onGrantBonus: (ticketId: string, amount: number) => void;
@@ -186,6 +207,9 @@ const PERM_KEYS: PermissionKey[] = [
 
 export function AdminPanel({
   adminToken,
+  verifiedRole,
+  staffHandle,
+  staffName,
   activeRole,
   isTelegramApp,
   players,
@@ -193,12 +217,20 @@ export function AdminPanel({
   withdrawals,
   banners,
   vouchers,
+  giveaways,
   transactions,
   gameStats,
   auditLogs,
   disabledGames,
   disabledCases,
   rolePermissions,
+  rtpConfig,
+  onSyncRtpConfig,
+  onSyncPlayers,
+  onSyncTickets,
+  onSyncVouchers,
+  onSyncWithdrawals,
+  onSyncGiveaways,
   hasPermission,
   onChangeActiveRole,
   onLockAdmin,
@@ -212,6 +244,7 @@ export function AdminPanel({
   onUpdateNote,
   onResetTurnover,
   onAddPlayer,
+  onRemovePlayer,
   onSendTicketMessage,
   onSetTicketStatus,
   onGrantBonus,
@@ -255,9 +288,16 @@ export function AdminPanel({
     ? 'data'
     : 'roles';
 
+  const isRealOwner = verifiedRole === 'owner';
   const [section, setSection] = useState<AdminSection>(initialTab);
   const [search, setSearch] = useState('');
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(players[0]?.id || '');
+
+  // Server-backed staff accounts & personal access codes (Owner only)
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffNotice, setStaffNotice] = useState<{tone: 'ok' | 'err'; text: string; code?: string} | null>(null);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   // AI Advisor state (server-side Gemini)
   const [aiBusy, setAiBusy] = useState(false);
@@ -305,6 +345,23 @@ export function AdminPanel({
   const [vcCode, setVcCode] = useState('');
   const [vcReward, setVcReward] = useState('100');
   const [vcMaxUses, setVcMaxUses] = useState('50');
+  const [vcNotice, setVcNotice] = useState<{tone: 'ok' | 'err'; text: string} | null>(null);
+
+  // Giveaways creator form (required Telegram channels/chats)
+  const [gwTitle, setGwTitle] = useState('');
+  const [gwPrize, setGwPrize] = useState('500');
+  const [gwHours, setGwHours] = useState('24');
+  const [gwChannels, setGwChannels] = useState<Array<{chatId: string; title: string; url: string}>>([
+    {chatId: '', title: '', url: ''},
+  ]);
+  const [gwTgVerifyEnabled, setGwTgVerifyEnabled] = useState(false);
+  const [gwBusy, setGwBusy] = useState(false);
+  const [gwNotice, setGwNotice] = useState<{tone: 'ok' | 'err'; text: string} | null>(null);
+
+  // Persistent game RTP configuration
+  const [rtpDraft, setRtpDraft] = useState<RtpConfig>(() => rtpConfig || {...DEFAULT_RTP_CONFIG});
+  const [rtpBusy, setRtpBusy] = useState(false);
+  const [rtpNotice, setRtpNotice] = useState<{tone: 'ok' | 'err'; text: string} | null>(null);
 
   // Add user/staff form
   const [newName, setNewName] = useState('');
@@ -368,7 +425,7 @@ export function AdminPanel({
   const visibleTickets = tickets.filter((t) => (ticketFilter === 'all' ? true : t.status === ticketFilter));
   const activeTicket = tickets.find((t) => t.id === selectedTicketId) || null;
 
-  const tabs: Array<{id: AdminSection; label: string; icon: typeof BarChart3; allowed: boolean; badge?: number}> = [
+  const allTabs: Array<{id: AdminSection; label: string; icon: typeof BarChart3; allowed: boolean; badge?: number}> = [
     {id: 'analytics', label: 'Аналитика', icon: BarChart3, allowed: canAnalytics},
     {id: 'players', label: 'Игроки', icon: Users, allowed: canManageBalance || canBan},
     {id: 'withdrawals', label: 'Выводы', icon: ArrowUpRight, allowed: canWithdrawals, badge: pendingWdCount},
@@ -376,11 +433,363 @@ export function AdminPanel({
     {id: 'games', label: 'Игры и кейсы', icon: Gamepad2, allowed: canGames},
     {id: 'banners', label: 'Баннеры', icon: ImagePlus, allowed: canBanners},
     {id: 'broadcast', label: 'Рассылка', icon: Megaphone, allowed: canBanners || canRoles},
+    {id: 'giveaways', label: 'Розыгрыши', icon: Gift, allowed: canBanners || canVouchers, badge: giveaways.filter((g) => g.status === 'active').length},
     {id: 'vouchers', label: 'Ваучеры', icon: Ticket, allowed: canVouchers},
     {id: 'ai', label: 'ИИ-советник', icon: Bot, allowed: canAnalytics},
     {id: 'data', label: 'DATA', icon: Database, allowed: canViewData, badge: telemetry.filter((t) => t.flagged).length},
-    {id: 'roles', label: 'Должности', icon: ShieldCheck, allowed: canRoles},
+    {id: 'roles', label: 'Должности', icon: ShieldCheck, allowed: isRealOwner && canRoles},
   ];
+  const tabs = isRealOwner ? allTabs : allTabs.filter((t) => t.allowed);
+
+  useEffect(() => {
+    const allowedIds = new Set(allTabs.filter((t) => t.allowed).map((t) => t.id));
+    if (!allowedIds.has(section)) {
+      const firstAllowed = allTabs.find((t) => t.allowed)?.id;
+      if (firstAllowed) setSection(firstAllowed);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRole, rolePermissions, verifiedRole]);
+
+  const loadStaffMembers = async () => {
+    if (!isRealOwner) return;
+    setStaffLoading(true);
+    try {
+      const resp = await fetch('/api/admin/staff', {
+        headers: {Authorization: `Bearer ${adminToken}`},
+      });
+      const data = (await resp.json().catch(() => ({}))) as {staff?: StaffMember[]};
+      if (resp.status === 401) {
+        setStaffNotice({
+          tone: 'err',
+          text: 'Сессия истекла — нажмите «Выйти» вверху и войдите снова по паролю владельца.',
+        });
+        return;
+      }
+      if (resp.ok && Array.isArray(data.staff)) {
+        setStaffMembers(data.staff);
+      }
+    } catch {
+      setStaffNotice({tone: 'err', text: 'Не удалось загрузить список кодов персонала.'});
+    } finally {
+      setStaffLoading(false);
+    }
+  };
+
+  const syncAdminDbSection = async (target?: AdminSection) => {
+    const authHeaders = {Authorization: `Bearer ${adminToken}`};
+    const sec = target ?? section;
+    const tasks: Array<Promise<void>> = [];
+
+    if ((sec === 'players' || sec === 'analytics' || sec === 'roles') && onSyncPlayers) {
+      tasks.push(
+        fetch('/api/admin/players', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {players?: ManagedPlayer[]} | null) => {
+            if (d?.players) onSyncPlayers(d.players);
+          })
+          .catch(() => {})
+      );
+    }
+    if ((sec === 'tickets' || sec === 'analytics') && canTickets && onSyncTickets) {
+      tasks.push(
+        fetch('/api/admin/tickets', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {tickets?: SupportTicket[]} | null) => {
+            if (d?.tickets) onSyncTickets(d.tickets);
+          })
+          .catch(() => {})
+      );
+    }
+    if ((sec === 'vouchers' || sec === 'analytics') && canVouchers && onSyncVouchers) {
+      tasks.push(
+        fetch('/api/admin/vouchers', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {vouchers?: Array<Voucher & {redeemedBy?: string[]}>} | null) => {
+            if (d?.vouchers) {
+              onSyncVouchers(d.vouchers.map((v) => ({...v, usedBySelf: false})));
+            }
+          })
+          .catch(() => {})
+      );
+    }
+    if ((sec === 'withdrawals' || sec === 'analytics') && canWithdrawals && onSyncWithdrawals) {
+      tasks.push(
+        fetch('/api/admin/withdrawals', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {withdrawals?: WithdrawalRequest[]} | null) => {
+            if (d?.withdrawals) onSyncWithdrawals(d.withdrawals);
+          })
+          .catch(() => {})
+      );
+    }
+    if ((sec === 'giveaways' || sec === 'analytics') && onSyncGiveaways) {
+      tasks.push(
+        fetch('/api/admin/giveaways', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {giveaways?: Giveaway[]; telegramVerifyEnabled?: boolean} | null) => {
+            if (d?.giveaways) onSyncGiveaways(d.giveaways);
+            if (typeof d?.telegramVerifyEnabled === 'boolean') {
+              setGwTgVerifyEnabled(d.telegramVerifyEnabled);
+            }
+          })
+          .catch(() => {})
+      );
+    }
+    if ((sec === 'games' || sec === 'analytics') && canGames) {
+      tasks.push(
+        fetch('/api/admin/rtp', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {rtpConfig?: RtpConfig} | null) => {
+            if (d?.rtpConfig) {
+              setRtpDraft(d.rtpConfig);
+              onSyncRtpConfig?.(d.rtpConfig);
+            }
+          })
+          .catch(() => {})
+      );
+    }
+    await Promise.all(tasks);
+  };
+
+  const handleSaveRtp = async () => {
+    if (rtpBusy) return;
+    setRtpBusy(true);
+    setRtpNotice(null);
+    try {
+      const resp = await fetch('/api/admin/rtp', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({rtpConfig: rtpDraft}),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {ok?: boolean; rtpConfig?: RtpConfig; error?: string};
+      if (!resp.ok || !data.ok || !data.rtpConfig) {
+        setRtpNotice({tone: 'err', text: data.error || 'Не удалось сохранить RTP.'});
+        return;
+      }
+      setRtpDraft(data.rtpConfig);
+      onSyncRtpConfig?.(data.rtpConfig);
+      setRtpNotice({tone: 'ok', text: 'RTP сохранён на сервере и применён к играм.'});
+    } catch {
+      setRtpNotice({tone: 'err', text: 'Ошибка соединения при сохранении RTP.'});
+    } finally {
+      setRtpBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void syncAdminDbSection('analytics');
+    if (isRealOwner) void loadStaffMembers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminToken]);
+
+  useEffect(() => {
+    if (isRealOwner && section === 'roles') {
+      void loadStaffMembers();
+    }
+    void syncAdminDbSection(section);
+    if (['players', 'tickets', 'vouchers', 'withdrawals', 'giveaways'].includes(section)) {
+      const iv = window.setInterval(() => void syncAdminDbSection(section), 5000);
+      return () => window.clearInterval(iv);
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRealOwner, section, adminToken]);
+
+  const patchServerPlayer = (playerId: string, patch: Record<string, unknown>) => {
+    fetch(`/api/admin/players/${encodeURIComponent(playerId)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify(patch),
+    })
+      .then(() => void syncAdminDbSection('players'))
+      .catch(() => {});
+  };
+
+  const handleCreateGiveawayAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gwTitle.trim() || gwBusy) return;
+    setGwBusy(true);
+    setGwNotice(null);
+    try {
+      const requiredChannels = gwChannels
+        .map((c) => ({
+          chatId: c.chatId.trim(),
+          title: c.title.trim(),
+          url: c.url.trim(),
+        }))
+        .filter((c) => c.chatId || c.url);
+      const resp = await fetch('/api/admin/giveaways', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          title: gwTitle.trim(),
+          prizeStars: Math.max(10, Number(gwPrize) || 100),
+          durationHours: Math.max(1, Number(gwHours) || 24),
+          requiredChannels,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {ok?: boolean; error?: string};
+      if (!resp.ok || !data.ok) {
+        setGwNotice({tone: 'err', text: data.error || 'Не удалось создать розыгрыш.'});
+        return;
+      }
+      setGwTitle('');
+      setGwPrize('500');
+      setGwHours('24');
+      setGwChannels([{chatId: '', title: '', url: ''}]);
+      setGwNotice({tone: 'ok', text: 'Розыгрыш опубликован и сразу виден игрокам на главной.'});
+      await syncAdminDbSection('giveaways');
+    } catch {
+      setGwNotice({tone: 'err', text: 'Ошибка соединения при создании розыгрыша.'});
+    } finally {
+      setGwBusy(false);
+    }
+  };
+
+  const handleToggleGiveawayStatus = async (gw: Giveaway) => {
+    const nextStatus = gw.status === 'active' ? 'finished' : 'active';
+    await fetch(`/api/admin/giveaways/${encodeURIComponent(gw.id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({status: nextStatus}),
+    }).catch(() => {});
+    await syncAdminDbSection('giveaways');
+  };
+
+  const handleDeleteGiveawayAdmin = async (id: string) => {
+    await fetch(`/api/admin/giveaways/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: {Authorization: `Bearer ${adminToken}`},
+    }).catch(() => {});
+    await syncAdminDbSection('giveaways');
+  };
+
+  const copyStaffCode = (id: string, code: string) => {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopiedCodeId(id);
+    window.setTimeout(() => setCopiedCodeId((prev) => (prev === id ? null : prev)), 1800);
+  };
+
+  const issueOrUpdateServerStaff = async (
+    name: string,
+    handle: string,
+    role: 'admin' | 'moderator' | 'support'
+  ) => {
+    if (!isRealOwner) return;
+    setStaffNotice(null);
+    try {
+      const resp = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({name, handle, role}),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        staffMember?: StaffMember;
+        error?: string;
+        codeRegenerated?: boolean;
+      };
+      if (resp.status === 401) {
+        setStaffNotice({
+          tone: 'err',
+          text: 'Сессия истекла — нажмите «Выйти» и войдите заново по паролю владельца, чтобы выдать код.',
+        });
+        return;
+      }
+      if (!resp.ok || !data.staffMember) {
+        setStaffNotice({tone: 'err', text: data.error || 'Не удалось выдать код сотруднику.'});
+        return;
+      }
+      await loadStaffMembers();
+      setStaffNotice({
+        tone: 'ok',
+        text: data.codeRegenerated
+          ? `Роль изменена — выдан новый личный код для ${data.staffMember.handle}`
+          : `Личный код доступа для ${data.staffMember.handle} (${ROLE_META[data.staffMember.role].label})`,
+        code: data.staffMember.accessCode,
+      });
+    } catch {
+      setStaffNotice({tone: 'err', text: 'Ошибка соединения при создании кода сотрудника.'});
+    }
+  };
+
+  const handleRegenerateStaffCode = async (id: string, handle: string) => {
+    if (!isRealOwner) return;
+    try {
+      const resp = await fetch(`/api/admin/staff/${encodeURIComponent(id)}/regenerate-code`, {
+        method: 'POST',
+        headers: {Authorization: `Bearer ${adminToken}`},
+      });
+      const data = (await resp.json().catch(() => ({}))) as {newCode?: string; error?: string};
+      if (!resp.ok || !data.newCode) {
+        setStaffNotice({tone: 'err', text: data.error || 'Не удалось обновить код.'});
+        return;
+      }
+      await loadStaffMembers();
+      setStaffNotice({
+        tone: 'ok',
+        text: `Код для ${handle} обновлён (старая сессия сброшена)`,
+        code: data.newCode,
+      });
+    } catch {
+      setStaffNotice({tone: 'err', text: 'Ошибка соединения при обновлении кода.'});
+    }
+  };
+
+  const handleDeleteStaffMember = async (idOrHandle: string) => {
+    if (!isRealOwner) return;
+    try {
+      const resp = await fetch(`/api/admin/staff/${encodeURIComponent(idOrHandle)}`, {
+        method: 'DELETE',
+        headers: {Authorization: `Bearer ${adminToken}`},
+      });
+      if (resp.ok) {
+        await loadStaffMembers();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRoleAssignWithCode = (player: ManagedPlayer, nextRole: StaffRole) => {
+    onAssignRole(player.id, nextRole);
+    patchServerPlayer(player.id, {role: nextRole});
+    if (!isRealOwner) return;
+    if (nextRole === 'admin' || nextRole === 'moderator' || nextRole === 'support') {
+      void issueOrUpdateServerStaff(player.name, player.handle, nextRole);
+    } else if (nextRole === 'player') {
+      void handleDeleteStaffMember(player.handle);
+    }
+  };
+
+  const handleTogglePermSynced = (role: 'admin' | 'moderator' | 'support', perm: PermissionKey) => {
+    const current = rolePermissions[role] || [];
+    const next = current.includes(perm) ? current.filter((p) => p !== perm) : [...current, perm];
+    onToggleRolePermission(role, perm);
+    if (!isRealOwner) return;
+    fetch('/api/admin/role-permissions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({role, permissions: next}),
+    }).catch(() => {});
+  };
 
   const loadBroadcasts = async () => {
     try {
@@ -524,6 +933,7 @@ export function AdminPanel({
       });
       const data = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
+        mode?: 'polling' | 'webhook';
         webhookUrl?: string;
         appUrl?: string;
         error?: string;
@@ -531,13 +941,16 @@ export function AdminPanel({
       if (!resp.ok || !data.ok) {
         setBotWebhookNotice({
           tone: 'err',
-          text: data.error || 'Не удалось активировать вебхук бота.',
+          text: data.error || 'Не удалось активировать бота.',
         });
         return;
       }
       setBotWebhookNotice({
         tone: 'ok',
-        text: `Бот подключён к ${data.appUrl || window.location.origin}! При нажатии /start отправляется текст Random Games и кнопка «🎮 Играть».`,
+        text:
+          data.mode === 'polling'
+            ? `Бот подключён в режиме мгновенного опроса (${data.appUrl || window.location.origin}) — оплаты Telegram Stars и /start подтверждаются сразу.`
+            : `Бот подключён к ${data.appUrl || window.location.origin}! Оплаты Stars и команда /start работают через webhook.`,
       });
     } catch {
       setBotWebhookNotice({tone: 'err', text: 'Ошибка соединения при активации бота.'});
@@ -638,7 +1051,36 @@ export function AdminPanel({
 
   const handleAddMember = (e: React.FormEvent) => {
     e.preventDefault();
-    if (onAddPlayer({name: newName, handle: newHandle, role: newRole, balance: Number(newBal) || 0})) {
+    const stripped = newHandle.trim().replace(/^@+/, '').replace(/\s+/g, '_');
+    if (!stripped) return;
+    const normalizedHandle = `@${stripped}`;
+    const cleanName = newName.trim() || stripped || 'Сотрудник';
+    const chosenRole = newRole;
+    const existing = players.find(
+      (p) => p.handle.toLowerCase().replace(/\s+/g, '_') === normalizedHandle.toLowerCase()
+    );
+
+    if (existing) {
+      if (!existing.isCurrentUser) {
+        onAssignRole(existing.id, chosenRole);
+      }
+      if (isRealOwner) {
+        if (chosenRole === 'admin' || chosenRole === 'moderator' || chosenRole === 'support') {
+          void issueOrUpdateServerStaff(newName.trim() || existing.name, existing.handle.replace(/\s+/g, '_'), chosenRole);
+        } else if (chosenRole === 'player') {
+          void handleDeleteStaffMember(existing.handle);
+        }
+      }
+      setNewName('');
+      setNewHandle('');
+      setNewBal('500');
+      return;
+    }
+
+    if (onAddPlayer({name: cleanName, handle: normalizedHandle, role: chosenRole, balance: Number(newBal) || 0})) {
+      if (isRealOwner && (chosenRole === 'admin' || chosenRole === 'moderator' || chosenRole === 'support')) {
+        void issueOrUpdateServerStaff(cleanName, normalizedHandle, chosenRole);
+      }
       setNewName('');
       setNewHandle('');
       setNewBal('500');
@@ -693,21 +1135,33 @@ export function AdminPanel({
           </div>
         </div>
 
-        {/* Role preview switcher + Lock button */}
+        {/* Role badge / Owner-only preview switcher + Lock button */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-[#8b9a9e]">Активная роль:</span>
-          <select
-            value={activeRole}
-            onChange={(e) => onChangeActiveRole(e.target.value as StaffRole)}
-            className="h-9 rounded-xl bg-[#0e1315] border border-amber-400/35 px-3 text-xs font-bold text-amber-300 focus:outline-none cursor-pointer"
-            aria-label="Переключить роль для проверки доступа"
-          >
-            {ROLES_ORDER.map((r) => (
-              <option key={r} value={r} className="bg-[#101618] text-white">
-                {ROLE_META[r].label}
-              </option>
-            ))}
-          </select>
+          {isRealOwner ? (
+            <>
+              <span className="text-xs text-[#8b9a9e]">Активная роль:</span>
+              <select
+                value={activeRole}
+                onChange={(e) => onChangeActiveRole(e.target.value as StaffRole)}
+                className="h-9 rounded-xl bg-[#0e1315] border border-amber-400/35 px-3 text-xs font-bold text-amber-300 focus:outline-none cursor-pointer"
+                aria-label="Переключить роль для проверки доступа"
+              >
+                {ROLES_ORDER.map((r) => (
+                  <option key={r} value={r} className="bg-[#101618] text-white">
+                    {ROLE_META[r].label}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <span className={`h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${ROLE_META[verifiedRole].badgeCls}`}>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{ROLE_META[verifiedRole].label}</span>
+              {(staffName || staffHandle) && (
+                <span className="opacity-80">· {staffHandle || staffName}</span>
+              )}
+            </span>
+          )}
           <button
             type="button"
             onClick={onLockAdmin}
@@ -1003,14 +1457,22 @@ export function AdminPanel({
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
-                              onClick={() => onAdjustBalance(selectedPlayer.id, Math.abs(Number(deltaInput) || 0), deltaReason)}
+                              onClick={() => {
+                                const d = Math.abs(Number(deltaInput) || 0);
+                                onAdjustBalance(selectedPlayer.id, d, deltaReason);
+                                if (d > 0) patchServerPlayer(selectedPlayer.id, {balanceDelta: d});
+                              }}
                               className="h-10 rounded-xl emerald-cta text-xs font-extrabold cursor-pointer"
                             >
                               + Начислить Stars
                             </button>
                             <button
                               type="button"
-                              onClick={() => onAdjustBalance(selectedPlayer.id, -Math.abs(Number(deltaInput) || 0), deltaReason)}
+                              onClick={() => {
+                                const d = -Math.abs(Number(deltaInput) || 0);
+                                onAdjustBalance(selectedPlayer.id, d, deltaReason);
+                                if (d < 0) patchServerPlayer(selectedPlayer.id, {balanceDelta: d});
+                              }}
                               className="h-10 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/30 text-red-200 text-xs font-bold cursor-pointer"
                             >
                               − Списать Stars
@@ -1023,7 +1485,10 @@ export function AdminPanel({
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <button
                             type="button"
-                            onClick={() => onToggleBan(selectedPlayer.id)}
+                            onClick={() => {
+                              onToggleBan(selectedPlayer.id);
+                              patchServerPlayer(selectedPlayer.id, {banned: !selectedPlayer.banned});
+                            }}
                             className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                               selectedPlayer.banned
                                 ? 'bg-[#19f0a4]/20 text-[#19f0a4] border border-[#19f0a4]/30'
@@ -1036,7 +1501,10 @@ export function AdminPanel({
 
                           <button
                             type="button"
-                            onClick={() => onToggleFreeze(selectedPlayer.id)}
+                            onClick={() => {
+                              onToggleFreeze(selectedPlayer.id);
+                              patchServerPlayer(selectedPlayer.id, {withdrawFrozen: !selectedPlayer.withdrawFrozen});
+                            }}
                             className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                               selectedPlayer.withdrawFrozen
                                 ? 'bg-sky-500/25 text-sky-200 border border-sky-400/35'
@@ -1049,7 +1517,10 @@ export function AdminPanel({
 
                           <button
                             type="button"
-                            onClick={() => onResetTurnover(selectedPlayer.id)}
+                            onClick={() => {
+                              onResetTurnover(selectedPlayer.id);
+                              patchServerPlayer(selectedPlayer.id, {resetTurnover: true});
+                            }}
                             className="h-10 px-3 rounded-xl bg-[#161e21] hover:bg-[#1e282d] border border-white/[0.08] text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -1063,11 +1534,11 @@ export function AdminPanel({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              onSetPlayerNftVerification(selectedPlayer.id, {
-                                tgPremiumRefVerified: !selectedPlayer.tgPremiumRefVerified,
-                              })
-                            }
+                            onClick={() => {
+                              const nextVal = !selectedPlayer.tgPremiumRefVerified;
+                              onSetPlayerNftVerification(selectedPlayer.id, {tgPremiumRefVerified: nextVal});
+                              patchServerPlayer(selectedPlayer.id, {tgPremiumRefVerified: nextVal});
+                            }}
                             className={`h-9 px-3 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer ${
                               selectedPlayer.tgPremiumRefVerified
                                 ? 'bg-[#19f0a4]/15 border-[#19f0a4]/40 text-[#19f0a4]'
@@ -1079,11 +1550,11 @@ export function AdminPanel({
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              onSetPlayerNftVerification(selectedPlayer.id, {
-                                nftProfileFriendVerified: !selectedPlayer.nftProfileFriendVerified,
-                              })
-                            }
+                            onClick={() => {
+                              const nextVal = !selectedPlayer.nftProfileFriendVerified;
+                              onSetPlayerNftVerification(selectedPlayer.id, {nftProfileFriendVerified: nextVal});
+                              patchServerPlayer(selectedPlayer.id, {nftProfileFriendVerified: nextVal});
+                            }}
                             className={`h-9 px-3 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer ${
                               selectedPlayer.nftProfileFriendVerified
                                 ? 'bg-[#19f0a4]/15 border-[#19f0a4]/40 text-[#19f0a4]'
@@ -1108,7 +1579,10 @@ export function AdminPanel({
                           />
                           <button
                             type="button"
-                            onClick={() => onUpdateNote(selectedPlayer.id, noteDraft)}
+                            onClick={() => {
+                              onUpdateNote(selectedPlayer.id, noteDraft);
+                              patchServerPlayer(selectedPlayer.id, {note: noteDraft});
+                            }}
                             className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
                           >
                             Сохранить
@@ -1221,7 +1695,19 @@ export function AdminPanel({
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => onApproveWithdrawal(wd.id)}
+                                  onClick={() => {
+                                    onApproveWithdrawal(wd.id);
+                                    fetch(`/api/admin/withdrawals/${encodeURIComponent(wd.id)}`, {
+                                      method: 'PATCH',
+                                      headers: {
+                                        'Content-Type': 'application/json',
+                                        Authorization: `Bearer ${adminToken}`,
+                                      },
+                                      body: JSON.stringify({status: 'approved'}),
+                                    })
+                                      .then(() => void syncAdminDbSection('withdrawals'))
+                                      .catch(() => {});
+                                  }}
                                   className="h-9 px-3.5 rounded-xl bg-[#19f0a4]/20 hover:bg-[#19f0a4]/30 border border-[#19f0a4]/40 text-[#19f0a4] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <Check className="w-3.5 h-3.5" />
@@ -1229,7 +1715,19 @@ export function AdminPanel({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => onRejectWithdrawal(wd.id)}
+                                  onClick={() => {
+                                    onRejectWithdrawal(wd.id);
+                                    fetch(`/api/admin/withdrawals/${encodeURIComponent(wd.id)}`, {
+                                      method: 'PATCH',
+                                      headers: {
+                                        'Content-Type': 'application/json',
+                                        Authorization: `Bearer ${adminToken}`,
+                                      },
+                                      body: JSON.stringify({status: 'rejected'}),
+                                    })
+                                      .then(() => void syncAdminDbSection('withdrawals'))
+                                      .catch(() => {});
+                                  }}
                                   className="h-9 px-3.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -1296,6 +1794,14 @@ export function AdminPanel({
                           onClick={() => {
                             setSelectedTicketId(t.id);
                             onMarkTicketRead(t.id, true);
+                            fetch(`/api/admin/tickets/${encodeURIComponent(t.id)}`, {
+                              method: 'PATCH',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                Authorization: `Bearer ${adminToken}`,
+                              },
+                              body: JSON.stringify({markRead: true}),
+                            }).catch(() => {});
                           }}
                           className={`w-full rounded-2xl p-3 text-left border transition-colors cursor-pointer ${
                             selected
@@ -1360,7 +1866,19 @@ export function AdminPanel({
                             <button
                               key={st}
                               type="button"
-                              onClick={() => onSetTicketStatus(activeTicket.id, st)}
+                              onClick={() => {
+                                onSetTicketStatus(activeTicket.id, st);
+                                fetch(`/api/admin/tickets/${encodeURIComponent(activeTicket.id)}`, {
+                                  method: 'PATCH',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${adminToken}`,
+                                  },
+                                  body: JSON.stringify({status: st}),
+                                })
+                                  .then(() => void syncAdminDbSection('tickets'))
+                                  .catch(() => {});
+                              }}
                               className={`h-7 px-2.5 rounded-full border text-[11px] font-bold cursor-pointer ${
                                 activeTicket.status === st
                                   ? STATUS_META[st].cls
@@ -1436,7 +1954,20 @@ export function AdminPanel({
                           />
                           <button
                             type="button"
-                            onClick={() => onGrantBonus(activeTicket.id, Number(bonusAmt) || 50)}
+                            onClick={() => {
+                              const amt = Number(bonusAmt) || 50;
+                              onGrantBonus(activeTicket.id, amt);
+                              fetch(`/api/admin/tickets/${encodeURIComponent(activeTicket.id)}/bonus`, {
+                                method: 'POST',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${adminToken}`,
+                                },
+                                body: JSON.stringify({amount: amt}),
+                              })
+                                .then(() => void syncAdminDbSection('tickets'))
+                                .catch(() => {});
+                            }}
                             className="h-8 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                           >
                             <Gift className="w-3.5 h-3.5" />
@@ -1452,7 +1983,18 @@ export function AdminPanel({
                           onChange={(e) => setTicketDraft(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' && ticketDraft.trim()) {
-                              onSendTicketMessage(activeTicket.id, ticketDraft, true);
+                              const text = ticketDraft.trim();
+                              onSendTicketMessage(activeTicket.id, text, true);
+                              fetch(`/api/admin/tickets/${encodeURIComponent(activeTicket.id)}/messages`, {
+                                method: 'POST',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${adminToken}`,
+                                },
+                                body: JSON.stringify({text}),
+                              })
+                                .then(() => void syncAdminDbSection('tickets'))
+                                .catch(() => {});
                               setTicketDraft('');
                             }
                           }}
@@ -1463,7 +2005,18 @@ export function AdminPanel({
                           type="button"
                           onClick={() => {
                             if (!ticketDraft.trim()) return;
-                            onSendTicketMessage(activeTicket.id, ticketDraft, true);
+                            const text = ticketDraft.trim();
+                            onSendTicketMessage(activeTicket.id, text, true);
+                            fetch(`/api/admin/tickets/${encodeURIComponent(activeTicket.id)}/messages`, {
+                              method: 'POST',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                Authorization: `Bearer ${adminToken}`,
+                              },
+                              body: JSON.stringify({text}),
+                            })
+                              .then(() => void syncAdminDbSection('tickets'))
+                              .catch(() => {});
                             setTicketDraft('');
                           }}
                           className="w-11 h-11 rounded-2xl emerald-cta flex items-center justify-center shrink-0 cursor-pointer"
@@ -1924,6 +2477,248 @@ export function AdminPanel({
           </motion.div>
         )}
 
+        {/* 3.75 GIVEAWAYS (РОЗЫГРЫШИ + ОБЯЗАТЕЛЬНЫЕ КАНАЛЫ/ЧАТЫ) */}
+        {section === 'giveaways' && (
+          <motion.div
+            key="giveaways"
+            initial={{opacity: 0, y: 12}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -8}}
+            transition={{duration: 0.22}}
+            className="space-y-4"
+          >
+            {!(canBanners || canVouchers) ? (
+              <LockedCard label="Управление розыгрышами доступно Администратору и Владельцу." />
+            ) : (
+              <>
+                <form
+                  onSubmit={(e) => void handleCreateGiveawayAdmin(e)}
+                  className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                        <Gift className="w-5 h-5 text-[#19f0a4]" />
+                        Создать розыгрыш с подпиской
+                      </h2>
+                      <p className="text-xs text-[#8b9a9e] mt-0.5">
+                        Укажите обязательные каналы и чаты Telegram — игроки увидят ссылки и должны подписаться перед участием.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+                        gwTgVerifyEnabled
+                          ? 'bg-[#19f0a4]/15 border-[#19f0a4]/35 text-[#19f0a4]'
+                          : 'bg-amber-500/15 border-amber-400/30 text-amber-200'
+                      }`}
+                    >
+                      {gwTgVerifyEnabled
+                        ? 'Автопроверка TG активна'
+                        : 'Подтверждение по ссылкам (задайте TELEGRAM_BOT_TOKEN)'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <input
+                      required
+                      type="text"
+                      value={gwTitle}
+                      onChange={(e) => setGwTitle(e.target.value)}
+                      placeholder="Название розыгрыша"
+                      className="sm:col-span-2 h-11 rounded-2xl bg-[#161e21] border border-white/[0.08] px-3.5 text-sm text-white focus:outline-none focus:border-[#19f0a4]/50"
+                    />
+                    <input
+                      type="number"
+                      min={10}
+                      value={gwPrize}
+                      onChange={(e) => setGwPrize(e.target.value)}
+                      placeholder="Приз Stars"
+                      className="h-11 rounded-2xl bg-[#161e21] border border-white/[0.08] px-3.5 text-sm text-white tabular-nums focus:outline-none focus:border-[#19f0a4]/50"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={gwHours}
+                      onChange={(e) => setGwHours(e.target.value)}
+                      placeholder="Часов"
+                      className="h-11 rounded-2xl bg-[#161e21] border border-white/[0.08] px-3.5 text-sm text-white tabular-nums focus:outline-none focus:border-[#19f0a4]/50"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#cbd5e1]">Обязательные каналы и чаты</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGwChannels((prev) =>
+                            prev.length >= 12 ? prev : [...prev, {chatId: '', title: '', url: ''}]
+                          )
+                        }
+                        className="h-8 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-bold text-[#19f0a4] cursor-pointer"
+                      >
+                        + Добавить канал/чат
+                      </button>
+                    </div>
+                    {gwChannels.map((ch, idx) => (
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <input
+                          type="text"
+                          value={ch.chatId}
+                          onChange={(e) =>
+                            setGwChannels((prev) =>
+                              prev.map((item, i) => (i === idx ? {...item, chatId: e.target.value} : item))
+                            )
+                          }
+                          placeholder="@channel или -100..."
+                          className="sm:col-span-3 h-10 rounded-xl bg-[#161e21] border border-white/[0.08] px-3 text-xs text-white focus:outline-none focus:border-[#19f0a4]/50"
+                        />
+                        <input
+                          type="text"
+                          value={ch.title}
+                          onChange={(e) =>
+                            setGwChannels((prev) =>
+                              prev.map((item, i) => (i === idx ? {...item, title: e.target.value} : item))
+                            )
+                          }
+                          placeholder="Название (напр. Наш канал)"
+                          className="sm:col-span-4 h-10 rounded-xl bg-[#161e21] border border-white/[0.08] px-3 text-xs text-white focus:outline-none focus:border-[#19f0a4]/50"
+                        />
+                        <input
+                          type="text"
+                          value={ch.url}
+                          onChange={(e) =>
+                            setGwChannels((prev) =>
+                              prev.map((item, i) => (i === idx ? {...item, url: e.target.value} : item))
+                            )
+                          }
+                          placeholder="https://t.me/channel"
+                          className="sm:col-span-4 h-10 rounded-xl bg-[#161e21] border border-white/[0.08] px-3 text-xs text-white focus:outline-none focus:border-[#19f0a4]/50"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setGwChannels((prev) =>
+                              prev.length <= 1
+                                ? [{chatId: '', title: '', url: ''}]
+                                : prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="sm:col-span-1 h-10 rounded-xl bg-red-500/15 hover:bg-red-500/30 border border-red-400/25 text-red-200 flex items-center justify-center cursor-pointer"
+                          aria-label="Убрать канал"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {gwNotice && (
+                    <div
+                      className={`rounded-2xl border p-3 text-xs ${
+                        gwNotice.tone === 'ok'
+                          ? 'bg-[#19f0a4]/12 border-[#19f0a4]/35 text-[#a7f3d0]'
+                          : 'bg-red-500/12 border-red-400/35 text-red-200'
+                      }`}
+                    >
+                      {gwNotice.text}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={gwBusy || !gwTitle.trim()}
+                    className="btn-shimmer w-full h-11 rounded-2xl emerald-cta text-sm font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {gwBusy ? 'Публикуем...' : 'Опубликовать розыгрыш'}
+                  </button>
+                </form>
+
+                <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-extrabold text-white">Все розыгрыши</h2>
+                    <span className="text-xs text-[#8b9a9e]">{giveaways.length} шт.</span>
+                  </div>
+                  {giveaways.length === 0 ? (
+                    <p className="text-xs text-[#8b9a9e] text-center py-6">Розыгрышей пока нет.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {giveaways.map((gw) => (
+                        <div
+                          key={gw.id}
+                          className={`rounded-2xl bg-[#161e21] border border-white/[0.06] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            gw.status === 'active' ? '' : 'opacity-65'
+                          }`}
+                        >
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-extrabold text-white truncate">{gw.title}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[10px] font-bold text-[#f5b935]">
+                                {formatStars(gw.prizeStars)} ★
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                                  gw.status === 'active'
+                                    ? 'bg-[#19f0a4]/15 text-[#19f0a4] border-[#19f0a4]/30'
+                                    : 'bg-white/10 text-[#8b9a9e] border-white/15'
+                                }`}
+                              >
+                                {gw.status === 'active' ? 'Активен' : 'Завершён'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#8b9a9e] tabular-nums">
+                              Участников: <strong className="text-white">{gw.participants}</strong> · До{' '}
+                              {new Date(gw.endsAt).toLocaleString('ru-RU', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </p>
+                            {gw.requiredChannels && gw.requiredChannels.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {gw.requiredChannels.map((ch) => (
+                                  <a
+                                    key={ch.id}
+                                    href={ch.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+                                  >
+                                    {ch.title || ch.chatId}
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleGiveawayStatus(gw)}
+                              className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-bold text-white cursor-pointer"
+                            >
+                              {gw.status === 'active' ? 'Завершить' : 'Возобновить'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteGiveawayAdmin(gw.id)}
+                              className="w-9 h-9 rounded-xl bg-red-500/15 hover:bg-red-500/30 border border-red-400/30 text-red-200 flex items-center justify-center cursor-pointer"
+                              aria-label="Удалить розыгрыш"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </motion.div>
+        )}
+
         {/* 3.8 VOUCHERS */}
         {section === 'vouchers' && (
           <motion.div
@@ -1939,16 +2734,35 @@ export function AdminPanel({
             ) : (
               <>
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    if (
-                      onCreateVoucher({
-                        code: vcCode,
-                        rewardStars: Number(vcReward) || 100,
-                        maxUses: Number(vcMaxUses) || 50,
-                      })
-                    ) {
+                    setVcNotice(null);
+                    const cleanCode = vcCode.trim().toUpperCase();
+                    const rewardStars = Number(vcReward) || 100;
+                    const maxUses = Number(vcMaxUses) || 50;
+                    try {
+                      const resp = await fetch('/api/admin/vouchers', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${adminToken}`,
+                        },
+                        body: JSON.stringify({code: cleanCode, rewardStars, maxUses}),
+                      });
+                      const data = (await resp.json().catch(() => ({}))) as {
+                        ok?: boolean;
+                        error?: string;
+                      };
+                      if (!resp.ok || !data.ok) {
+                        setVcNotice({tone: 'err', text: data.error || 'Не удалось создать ваучер на сервере.'});
+                        return;
+                      }
+                      onCreateVoucher({code: cleanCode, rewardStars, maxUses});
                       setVcCode('');
+                      setVcNotice({tone: 'ok', text: `Ваучер ${cleanCode} сохранён в общей базе — работает на ПК и телефоне.`});
+                      await syncAdminDbSection('vouchers');
+                    } catch {
+                      setVcNotice({tone: 'err', text: 'Ошибка связи при сохранении ваучера.'});
                     }
                   }}
                   className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3"
@@ -1986,6 +2800,17 @@ export function AdminPanel({
                       Создать ваучер
                     </button>
                   </div>
+                  {vcNotice && (
+                    <div
+                      className={`rounded-2xl border p-3 text-xs ${
+                        vcNotice.tone === 'ok'
+                          ? 'bg-[#19f0a4]/12 border-[#19f0a4]/35 text-[#a7f3d0]'
+                          : 'bg-red-500/12 border-red-400/35 text-red-200'
+                      }`}
+                    >
+                      {vcNotice.text}
+                    </div>
+                  )}
                 </form>
 
                 <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3">
@@ -2024,14 +2849,34 @@ export function AdminPanel({
                         <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={() => onToggleVoucher(v.id)}
+                            onClick={() => {
+                              onToggleVoucher(v.id);
+                              fetch(`/api/admin/vouchers/${encodeURIComponent(v.id)}`, {
+                                method: 'PATCH',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${adminToken}`,
+                                },
+                                body: JSON.stringify({active: !v.active}),
+                              })
+                                .then(() => void syncAdminDbSection('vouchers'))
+                                .catch(() => {});
+                            }}
                             className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/18 text-xs font-bold text-white cursor-pointer"
                           >
                             {v.active ? 'Отключить' : 'Включить'}
                           </button>
                           <button
                             type="button"
-                            onClick={() => onDeleteVoucher(v.id)}
+                            onClick={() => {
+                              onDeleteVoucher(v.id);
+                              fetch(`/api/admin/vouchers/${encodeURIComponent(v.id)}`, {
+                                method: 'DELETE',
+                                headers: {Authorization: `Bearer ${adminToken}`},
+                              })
+                                .then(() => void syncAdminDbSection('vouchers'))
+                                .catch(() => {});
+                            }}
                             className="w-9 h-9 rounded-xl bg-red-500/15 hover:bg-red-500/30 border border-red-400/30 text-red-200 flex items-center justify-center cursor-pointer"
                             aria-label="Удалить ваучер"
                           >
@@ -2060,7 +2905,113 @@ export function AdminPanel({
             {!canGames ? (
               <LockedCard label="Управление доступностью игр и кейсов доступно Администратору и Владельцу." />
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="space-y-4">
+                {/* Persistent Server RTP Configuration */}
+                <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                        <SlidersHorizontal className="w-5 h-5 text-[#19f0a4]" />
+                        RTP (отдача игр)
+                      </h2>
+                      <p className="text-xs text-[#8b9a9e] mt-0.5">
+                        Значения от 50% до 99%. Сохраняются на сервере и сразу влияют на расчёт шансов и коэффициентов.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={rtpBusy}
+                        onClick={() => {
+                          setRtpDraft({...DEFAULT_RTP_CONFIG});
+                          setRtpNotice(null);
+                        }}
+                        className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-bold text-[#cbd5e1] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        По умолчанию
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rtpBusy}
+                        onClick={() => void handleSaveRtp()}
+                        className="h-9 px-4 rounded-xl emerald-cta text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {rtpBusy ? 'Сохраняем...' : 'Сохранить RTP'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {rtpNotice && (
+                    <div
+                      className={`rounded-2xl px-3.5 py-2.5 text-xs font-bold border ${
+                        rtpNotice.tone === 'ok'
+                          ? 'bg-[#19f0a4]/12 border-[#19f0a4]/35 text-[#a7f3d0]'
+                          : 'bg-red-500/12 border-red-400/35 text-red-200'
+                      }`}
+                    >
+                      {rtpNotice.text}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {RTP_GAME_META.map((item) => {
+                      const val = rtpDraft[item.key];
+                      const houseEdge = Math.max(1, 100 - val);
+                      return (
+                        <div
+                          key={item.key}
+                          className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-3.5 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-white truncate">{item.label}</p>
+                              <p className="text-[11px] text-[#8b9a9e]">{item.hint}</p>
+                            </div>
+                            <span className="shrink-0 rounded-lg bg-amber-500/15 border border-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-300 tabular-nums">
+                              Маржа {houseEdge}%
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="range"
+                              min={50}
+                              max={99}
+                              step={1}
+                              value={val}
+                              onChange={(e) => {
+                                const next = Math.min(99, Math.max(50, Number(e.target.value) || 50));
+                                setRtpDraft((prev) => ({...prev, [item.key]: next}));
+                                setRtpNotice(null);
+                              }}
+                              className="flex-1 accent-[#19f0a4] cursor-pointer"
+                              aria-label={`RTP ${item.label}`}
+                            />
+                            <div className="w-20 h-9 rounded-xl bg-[#101618] border border-white/[0.08] flex items-center px-2 gap-1">
+                              <input
+                                type="number"
+                                min={50}
+                                max={99}
+                                value={val}
+                                onChange={(e) => {
+                                  const raw = Number(e.target.value);
+                                  const next = Number.isFinite(raw) ? Math.min(99, Math.max(50, Math.round(raw))) : 50;
+                                  setRtpDraft((prev) => ({...prev, [item.key]: next}));
+                                  setRtpNotice(null);
+                                }}
+                                className="w-full bg-transparent text-white text-sm font-extrabold tabular-nums text-center focus:outline-none"
+                              />
+                              <span className="text-xs font-bold text-[#8b9a9e]">%</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -2140,6 +3091,7 @@ export function AdminPanel({
                     })}
                   </div>
                 </div>
+              </div>
               </div>
             )}
           </motion.div>
@@ -2392,8 +3344,8 @@ export function AdminPanel({
             transition={{duration: 0.22}}
             className="space-y-4"
           >
-            {!canRoles ? (
-              <LockedCard label="Назначение должностей доступно только Владельцу." />
+            {!isRealOwner || !canRoles ? (
+              <LockedCard label="Назначение должностей и выдача кодов доступа доступны только Владельцу." />
             ) : (
               <>
                 {/* Add new member / staff */}
@@ -2426,17 +3378,119 @@ export function AdminPanel({
                       onChange={(e) => setNewRole(e.target.value as StaffRole)}
                       className="h-11 rounded-2xl bg-[#161e21] border border-white/[0.08] px-3 text-sm font-semibold text-white focus:outline-none cursor-pointer"
                     >
-                      {ROLES_ORDER.map((r) => (
+                      {(['admin', 'moderator', 'support', 'player'] as StaffRole[]).map((r) => (
                         <option key={r} value={r} className="bg-[#101618]">
                           {ROLE_META[r].label}
                         </option>
                       ))}
                     </select>
                     <button type="submit" className="btn-shimmer h-11 rounded-2xl emerald-cta text-sm font-extrabold cursor-pointer">
-                      Добавить и назначить
+                      Выдать доступ и код
                     </button>
                   </div>
+                  {staffNotice && (
+                    <div
+                      className={`rounded-2xl p-3 border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                        staffNotice.tone === 'ok'
+                          ? 'bg-[#19f0a4]/10 border-[#19f0a4]/35 text-[#a7f3d0]'
+                          : 'bg-red-500/10 border-red-400/30 text-red-200'
+                      }`}
+                    >
+                      <span>{staffNotice.text}</span>
+                      {staffNotice.code && (
+                        <div className="flex items-center gap-2">
+                          <code className="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 font-mono font-extrabold text-amber-300 tracking-wider">
+                            {staffNotice.code}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyStaffCode('notice', staffNotice.code!)}
+                            className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedCodeId === 'notice' ? <Check className="w-3.5 h-3.5 text-[#19f0a4]" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedCodeId === 'notice' ? 'Скопировано' : 'Копировать'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </form>
+
+                {/* Personal Staff Access Codes (SUP / MOD / ADM) */}
+                <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                      <KeyRound className="w-5 h-5 text-amber-300" />
+                      Личные коды входа персонала
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => void loadStaffMembers()}
+                      className="h-8 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-bold text-[#cbd5e1] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${staffLoading ? 'animate-spin' : ''}`} />
+                      <span>Обновить</span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#8b9a9e]">
+                    Каждый сотрудник входит по своему коду и видит только разделы, разрешённые его должностью в матрице прав ниже.
+                  </p>
+                  {staffMembers.length === 0 ? (
+                    <div className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-4 text-xs text-[#8b9a9e]">
+                      Персонал пока не назначен. Добавьте саппорта, модератора или администратора выше — система автоматически создаст уникальный код (SUP-XXXXXX, MOD-XXXXXX или ADM-XXXXXX).
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-white/[0.06]">
+                      {staffMembers.map((sm) => (
+                        <div key={sm.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-sm font-bold text-white truncate">{sm.name}</p>
+                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${ROLE_META[sm.role].badgeCls}`}>
+                                {ROLE_META[sm.role].label}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#8b9a9e] mt-0.5">
+                              {sm.handle}
+                              {sm.lastLoginAt
+                                ? ` · вход ${new Date(sm.lastLoginAt).toLocaleString('ru-RU')}`
+                                : ' · ещё не входил'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <code className="h-9 px-3 rounded-xl bg-[#0e1315] border border-amber-400/30 font-mono text-xs font-extrabold text-amber-300 inline-flex items-center tracking-wider">
+                              {sm.accessCode}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => copyStaffCode(sm.id, sm.accessCode)}
+                              className="h-9 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {copiedCodeId === sm.id ? <Check className="w-3.5 h-3.5 text-[#19f0a4]" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{copiedCodeId === sm.id ? 'OK' : 'Копировать'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleRegenerateStaffCode(sm.id, sm.handle)}
+                              className="h-9 px-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/25 text-xs font-bold text-sky-200 inline-flex items-center gap-1 cursor-pointer"
+                              title="Сгенерировать новый код и завершить старую сессию"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteStaffMember(sm.id)}
+                              className="h-9 px-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/25 text-xs font-bold text-red-200 inline-flex items-center gap-1 cursor-pointer"
+                              title="Отозвать доступ и код"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 {/* Assign roles to existing users */}
                 <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3">
@@ -2458,18 +3512,38 @@ export function AdminPanel({
                           </div>
                         </div>
 
-                        <select
-                          value={p.role}
-                          disabled={Boolean(p.isCurrentUser)}
-                          onChange={(e) => onAssignRole(p.id, e.target.value as StaffRole)}
-                          className={`h-9 rounded-xl border px-3 text-xs font-bold focus:outline-none cursor-pointer disabled:opacity-60 ${ROLE_META[p.role].badgeCls}`}
-                        >
-                          {ROLES_ORDER.map((r) => (
-                            <option key={r} value={r} className="bg-[#101618] text-white">
-                              {ROLE_META[r].label}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={p.role}
+                            disabled={Boolean(p.isCurrentUser)}
+                            onChange={(e) => handleRoleAssignWithCode(p, e.target.value as StaffRole)}
+                            className={`h-9 rounded-xl border px-3 text-xs font-bold focus:outline-none cursor-pointer disabled:opacity-60 ${ROLE_META[p.role].badgeCls}`}
+                          >
+                            {(['admin', 'moderator', 'support', 'player'] as StaffRole[]).map((r) => (
+                              <option key={r} value={r} className="bg-[#101618] text-white">
+                                {ROLE_META[r].label}
+                              </option>
+                            ))}
+                          </select>
+                          {!p.isCurrentUser && onRemovePlayer && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleDeleteStaffMember(p.handle);
+                                fetch(`/api/admin/players/${encodeURIComponent(p.id)}`, {
+                                  method: 'DELETE',
+                                  headers: {Authorization: `Bearer ${adminToken}`},
+                                }).catch(() => {});
+                                onRemovePlayer(p.id);
+                              }}
+                              className="h-9 w-9 rounded-xl bg-red-500/12 hover:bg-red-500/25 border border-red-400/25 text-red-200 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                              title="Удалить профиль из списка"
+                              aria-label="Удалить профиль"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2513,7 +3587,7 @@ export function AdminPanel({
                                   {editable ? (
                                     <button
                                       type="button"
-                                      onClick={() => onToggleRolePermission(role, pk)}
+                                      onClick={() => handleTogglePermSynced(role, pk)}
                                       className={`w-7 h-7 rounded-lg border text-xs font-extrabold inline-flex items-center justify-center transition-colors cursor-pointer ${
                                         ok
                                           ? 'bg-[#19f0a4]/20 border-[#19f0a4]/50 text-[#19f0a4]'

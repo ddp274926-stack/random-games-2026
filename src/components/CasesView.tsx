@@ -57,8 +57,8 @@ export function CasesView({
       showToast('Кейс временно на техработах', 'red');
       return;
     }
-    if (c.id === 'nft' && !dailyReady) {
-      showToast('Бесплатный NFT-кейс доступен раз в 12 часов', 'gold');
+    if ((c.id === 'nft' || c.id === 'free') && !dailyReady) {
+      showToast(c.id === 'nft' ? 'Бесплатный NFT-кейс доступен раз в 12 часов' : 'Бесплатный кейс доступен раз в 24 часа', 'gold');
       return;
     }
     if (c.price > 0) {
@@ -67,7 +67,7 @@ export function CasesView({
         return;
       }
       if (!spendStars(c.price, 'Открытие кейса', c.name)) return;
-    } else if (c.id === 'nft') {
+    } else {
       markDailyCaseOpened();
     }
 
@@ -110,7 +110,7 @@ export function CasesView({
 
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {CASES.map((c) => {
-            const isDailyLocked = c.id === 'nft' && !dailyReady;
+            const isDailyLocked = (c.id === 'nft' || c.id === 'free') && !dailyReady;
             const isDisabled = disabledCases.includes(c.id);
             return (
               <button

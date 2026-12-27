@@ -9,24 +9,27 @@ interface MineSlotGameProps {
   mode: 'mineslot' | 'pickaxe' | 'mines';
   balance: number;
   soundEnabled: boolean;
+  rtpPct?: number;
   spendStars: (amount: number, title: string, subtitle: string) => boolean;
   creditWin: (amount: number, title: string, subtitle: string) => void;
   showToast: (text: string, tone?: 'emerald' | 'gold' | 'red') => void;
 }
 
-function calcMultiplier(mines: number, revealed: number): number {
+function calcMultiplier(mines: number, revealed: number, rtpPct = 94): number {
   if (revealed === 0) return 1;
   let prob = 1;
   for (let i = 0; i < revealed; i++) {
     prob *= (25 - mines - i) / (25 - i);
   }
-  return round2(Math.max(1.03, 0.96 / prob));
+  const safeRtp = Math.min(99, Math.max(50, rtpPct)) / 100;
+  return round2(Math.max(1.03, safeRtp / prob));
 }
 
 export function MineSlotGame({
   mode,
   balance,
   soundEnabled,
+  rtpPct = 94,
   spendStars,
   creditWin,
   showToast,
@@ -38,8 +41,8 @@ export function MineSlotGame({
   const [minePositions, setMinePositions] = useState<number[]>([]);
   const [boomIndex, setBoomIndex] = useState<number | null>(null);
 
-  const currentMult = useMemo(() => calcMultiplier(minesCount, revealed.length), [minesCount, revealed.length]);
-  const nextMult = useMemo(() => calcMultiplier(minesCount, revealed.length + 1), [minesCount, revealed.length]);
+  const currentMult = useMemo(() => calcMultiplier(minesCount, revealed.length, rtpPct), [minesCount, revealed.length, rtpPct]);
+  const nextMult = useMemo(() => calcMultiplier(minesCount, revealed.length + 1, rtpPct), [minesCount, revealed.length, rtpPct]);
   const currentWin = revealed.length > 0 ? round2(bet * currentMult) : 0;
   const approxUsd = (bet * 0.015).toFixed(2);
   const title = mode === 'mineslot' ? 'MineSlot' : 'Мины';

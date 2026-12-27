@@ -1,6 +1,6 @@
 import {motion} from 'framer-motion';
 import {useEffect, useState} from 'react';
-import {Calendar, Check, Crown, Flame, Gift, LifeBuoy, Lock, Megaphone, Trophy, Users, X} from 'lucide-react';
+import {Check, Crown, Gift, LifeBuoy, Lock, Megaphone, Trophy, Users, X} from 'lucide-react';
 import {BANNER_THEMES, getNextRank, getRankForXp} from '../data/catalog';
 import {formatStars} from '../store/useGameStore';
 import type {BroadcastItem, GameId, Giveaway, LiveDropItem, MainTab, PromoBanner} from '../types/app';
@@ -27,7 +27,7 @@ interface HomeViewProps {
   onClaimStreak: () => void;
   onClaimCalendarDay: (day: number, reward: number) => void;
   onOpenCase: (caseId: string) => void;
-  onJoinGiveaway: (id: string) => void;
+  onJoinGiveaway: (id: string, confirmedChannelIds?: string[]) => Promise<{ok: boolean; error?: string}> | void;
   onCreateGiveaway: (title: string, prizeStars: number) => boolean;
 }
 
@@ -77,8 +77,8 @@ export function HomeView({
   giveaways,
   joinedGiveawayIds,
   xp,
-  streakDays,
-  lastStreakClaimDate,
+  streakDays: _streakDays,
+  lastStreakClaimDate: _lastStreakClaimDate,
   claimedCalendarDays,
   bestWin,
   winsCount,
@@ -86,7 +86,7 @@ export function HomeView({
   daysWithUs,
   onOpenGame,
   onNavigateTab,
-  onClaimStreak,
+  onClaimStreak: _onClaimStreak,
   onClaimCalendarDay,
   onOpenCase,
   onJoinGiveaway,
@@ -100,6 +100,7 @@ export function HomeView({
   const [modal, setModal] = useState<'calendar' | 'recap' | 'giveaways' | null>(null);
   const [gwTitle, setGwTitle] = useState('');
   const [gwPrize, setGwPrize] = useState('50');
+  const [confirmedChannels, setConfirmedChannels] = useState<Record<string, string[]>>({});
 
   const activeGiveaways = giveaways.filter((g) => g.status === 'active');
   const isDisabled = (id: GameId) => disabledGames.includes(id);
@@ -136,15 +137,15 @@ export function HomeView({
 
   const newYearTarget = new Date('2027-01-01T00:00:00').getTime();
   const mergedBanners = [...serverBanners, ...banners.filter((b) => !serverBanners.some((sb) => sb.id === b.id))];
-  const activeBanners = mergedBanners.filter((b) => b.active && !dismissedIds.includes(b.id));
+  const activeBanners = mergedBanners.filter(
+    (b) => b.active && b.id !== 'bn-newyear-2027' && !dismissedIds.includes(b.id),
+  );
   const latestBroadcast = broadcasts.find((bc) => !dismissedBroadcastIds.includes(bc.id)) || null;
   const rank = getRankForXp(xp);
   const nextRank = getNextRank(xp);
   const xpProgress = nextRank
     ? Math.min(100, Math.max(4, Math.round(((xp - rank.minXp) / (nextRank.minXp - rank.minXp)) * 100)))
     : 100;
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const streakReady = lastStreakClaimDate !== todayStr;
 
   const triggerBannerTarget = (target: PromoBanner['target']) => {
     if (target === 'cases:newyear') onOpenCase('newyear');
@@ -263,15 +264,6 @@ export function HomeView({
                   <motion.button
                     type="button"
                     whileTap={{scale: 0.94}}
-                    onClick={() => setModal('calendar')}
-                    className="h-7 px-3 rounded-full bg-black/30 hover:bg-black/45 border border-emerald-400/35 text-xs font-bold text-emerald-200 flex items-center gap-1 transition-colors cursor-pointer backdrop-blur-sm"
-                  >
-                    <Calendar className="w-3 h-3" />
-                    <span>Календарь</span>
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    whileTap={{scale: 0.94}}
                     onClick={() => setModal('recap')}
                     className="h-7 px-3 rounded-full bg-black/30 hover:bg-black/45 border border-sky-400/35 text-xs font-bold text-sky-200 flex items-center gap-1 transition-colors cursor-pointer backdrop-blur-sm"
                   >
@@ -281,12 +273,6 @@ export function HomeView({
                 </div>
               </div>
             </div>
-
-            {!bn.imageUrl && (
-              <div className="hidden sm:block shrink-0 animate-float-slow">
-                <GiftIcon name="snowGlobe" className="w-20 h-20" />
-              </div>
-            )}
 
             <button
               type="button"
@@ -326,63 +312,37 @@ export function HomeView({
         </span>
       </motion.button>
 
-      {/* Rank Progress (Bronze 1 → Diamond 3) + Daily Streak */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigateTab('profile')}
-          className="sm:col-span-8 rounded-2xl bg-[#101618] border border-white/[0.07] hover:border-white/[0.15] p-3.5 text-left transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 ${rank.badgeCls}`}>
-                <Crown className="w-3 h-3" />
-                {rank.label}
-              </span>
-              <span className="text-xs text-[#8b9a9e] truncate">
-                Рейкбек <strong className="text-[#19f0a4]">{rank.rakebackPct}%</strong>
-                {rank.vipSupport ? ' · VIP-поддержка' : ' · Ваучеры открыты'}
-              </span>
-            </div>
-            <span className="text-[11px] font-mono-num text-[#cbd5e1] shrink-0">
-              {nextRank ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP` : 'MAX'}
+      {/* Rank Progress (Bronze 1 → Diamond 3) */}
+      <button
+        type="button"
+        onClick={() => onNavigateTab('profile')}
+        className="w-full rounded-2xl bg-[#101618] border border-white/[0.07] hover:border-white/[0.15] p-3.5 text-left transition-colors cursor-pointer"
+      >
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 ${rank.badgeCls}`}>
+              <Crown className="w-3 h-3" />
+              {rank.label}
+            </span>
+            <span className="text-xs text-[#8b9a9e] truncate">
+              Рейкбек <strong className="text-[#19f0a4]">{rank.rakebackPct}%</strong>
+              {rank.vipSupport ? ' · VIP-поддержка' : ' · Ваучеры открыты'}
             </span>
           </div>
-          <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${xpProgress}%`,
-                background: `linear-gradient(90deg, ${rank.accentHex}, #19f0a4)`,
-              }}
-            />
-          </div>
-        </button>
-
-        <motion.button
-          type="button"
-          whileTap={{scale: 0.97}}
-          onClick={onClaimStreak}
-          disabled={!streakReady}
-          className={`sm:col-span-4 rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer disabled:opacity-75 ${
-            streakReady
-              ? 'bg-gradient-to-r from-[#2c1a0e] to-[#14191b] border-orange-400/40 hover:border-orange-400/65'
-              : 'bg-[#101618] border-white/[0.07]'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-orange-500/20 text-orange-300 flex items-center justify-center shrink-0">
-              <Flame className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-white truncate">Серия: {streakDays} дн.</p>
-              <p className="text-[11px] text-orange-200/80 truncate">
-                {streakReady ? 'Забрать бонус + XP' : 'Получено сегодня'}
-              </p>
-            </div>
-          </div>
-        </motion.button>
-      </div>
+          <span className="text-[11px] font-mono-num text-[#cbd5e1] shrink-0">
+            {nextRank ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP` : 'MAX'}
+          </span>
+        </div>
+        <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${xpProgress}%`,
+              background: `linear-gradient(90deg, ${rank.accentHex}, #19f0a4)`,
+            }}
+          />
+        </div>
+      </button>
 
       {/* Original Game Library Grid with staggered spring entrance */}
       <section aria-label="Игровые режимы">
@@ -715,18 +675,52 @@ export function HomeView({
                           {formatStars(gw.prizeStars)}
                         </span>
                       </div>
+                      {gw.requiredChannels && gw.requiredChannels.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          <p className="text-[11px] font-semibold text-[#b5c2c5]">
+                            Обязательная подписка:
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {gw.requiredChannels.map((ch) => {
+                              const done = (confirmedChannels[gw.id] || []).includes(ch.id);
+                              return (
+                                <a
+                                  key={ch.id}
+                                  href={ch.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => {
+                                    setConfirmedChannels((prev) => ({
+                                      ...prev,
+                                      [gw.id]: Array.from(new Set([...(prev[gw.id] || []), ch.id])),
+                                    }));
+                                  }}
+                                  className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
+                                    done
+                                      ? 'bg-[#19f0a4]/15 border-[#19f0a4]/35 text-[#19f0a4]'
+                                      : 'bg-sky-500/15 border-sky-400/35 text-sky-200 hover:bg-sky-500/25'
+                                  }`}
+                                >
+                                  <span>{done ? '✓' : '↗'}</span>
+                                  <span>{ch.title || ch.chatId}</span>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                       {gw.status === 'active' && (
                         <button
                           type="button"
                           disabled={joined}
-                          onClick={() => onJoinGiveaway(gw.id)}
+                          onClick={() => onJoinGiveaway(gw.id, confirmedChannels[gw.id] || [])}
                           className={`w-full h-9 rounded-xl text-xs font-extrabold transition-colors cursor-pointer disabled:cursor-default ${
                             joined
                               ? 'bg-[#19f0a4]/15 border border-[#19f0a4]/35 text-[#19f0a4]'
                               : 'emerald-cta'
                           }`}
                         >
-                          {joined ? 'Вы участвуете ✓' : 'Участвовать бесплатно'}
+                          {joined ? 'Вы участвуете ✓' : 'Проверить подписку и участвовать'}
                         </button>
                       )}
                     </div>
