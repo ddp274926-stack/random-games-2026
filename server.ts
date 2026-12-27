@@ -865,12 +865,19 @@ async function startServer() {
   const processedPreCheckoutIds = new Set<string>();
 
   function getDefaultMiniAppUrl(req?: express.Request): string {
-    const envUrl = process.env.APP_URL?.trim().replace(/\/+$/, '');
+    const envUrl = (
+      process.env.APP_URL ||
+      process.env.RENDER_EXTERNAL_URL ||
+      process.env.PUBLIC_URL ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
     if (envUrl) return envUrl;
     if (req) {
       const fwdHost = req.headers['x-forwarded-host'];
       const host = typeof fwdHost === 'string' && fwdHost ? fwdHost.split(',')[0].trim() : req.headers.host;
-      if (host) return `https://${host}`;
+      if (host && !/localhost|127\.0\.0\.1/i.test(host)) return `https://${host}`;
     }
     return 'https://ais-pre-zaz4ixjipwi5lhfodlngjj-604394960800.asia-east1.run.app';
   }
@@ -1001,6 +1008,21 @@ async function startServer() {
     tgLastPollCheckAt = now;
 
     try {
+      const publicUrl = getDefaultMiniAppUrl();
+      if (force && publicUrl && !isCookieGatedHost(publicUrl)) {
+        void fetch(`https://api.telegram.org/bot${token}/setChatMenuButton`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            menu_button: {
+              type: 'web_app',
+              text: '🎮 Играть',
+              web_app: {url: publicUrl},
+            },
+          }),
+          signal: AbortSignal.timeout(4000),
+        }).catch(() => {});
+      }
       const infoResp = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`, {
         signal: AbortSignal.timeout(4000),
       });
