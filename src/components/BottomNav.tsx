@@ -22,34 +22,37 @@ const BASE_ITEMS: Array<{id: MainTab; label: string; icon: typeof Home}> = [
   {id: 'profile', label: 'Профиль', icon: User},
 ];
 
-export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) {
+const MOBILE_ITEMS: Array<{id: MainTab; label: string; icon: typeof Home}> = [
+  {id: 'home', label: 'Главная', icon: Home},
+  {id: 'cases', label: 'Кейсы', icon: Box},
+  {id: 'leaders', label: 'Лидеры', icon: BarChart3},
+  {id: 'profile', label: 'Профиль', icon: User},
+];
+
+export function MobileBottomNav({activeTab, onSelect}: NavProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [hoverIdx, setHoverIdx] = useState<number>(() =>
-    Math.max(0, BASE_ITEMS.findIndex((item) => item.id === activeTab)),
-  );
-  const [slotWidth, setSlotWidth] = useState<number>(64);
+  const resolvedIdx = MOBILE_ITEMS.findIndex((item) => item.id === activeTab);
+  const activeIdx = resolvedIdx >= 0 ? resolvedIdx : 0;
+  const [hoverIdx, setHoverIdx] = useState<number>(activeIdx);
+  const [slotWidth, setSlotWidth] = useState<number>(78);
 
   const rawX = useMotionValue(0);
   const springX = useSpring(rawX, {stiffness: 460, damping: 34, mass: 0.68});
   const dragScaleX = useSpring(1, {stiffness: 420, damping: 26});
   const dragScaleY = useSpring(1, {stiffness: 420, damping: 26});
 
-  const activeIdx = Math.max(0, BASE_ITEMS.findIndex((item) => item.id === activeTab));
-
-  // Keep track width measured accurately across resizes/orientation changes
   useEffect(() => {
     const measure = () => {
       if (!trackRef.current) return;
       const w = trackRef.current.clientWidth;
-      if (w > 0) setSlotWidth(w / BASE_ITEMS.length);
+      if (w > 0) setSlotWidth(w / MOBILE_ITEMS.length);
     };
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Sync pill position cleanly to active tab whenever not scrubbing
   useEffect(() => {
     if (!dragging) {
       rawX.set(activeIdx * slotWidth);
@@ -57,14 +60,14 @@ export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) 
     }
   }, [activeIdx, slotWidth, dragging, rawX]);
 
-  const clampIndex = (idx: number) => Math.max(0, Math.min(BASE_ITEMS.length - 1, idx));
+  const clampIndex = (idx: number) => Math.max(0, Math.min(MOBILE_ITEMS.length - 1, idx));
 
   const updateFromClientX = (clientX: number, commit: boolean) => {
     const el = trackRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const w = rect.width;
-    const perSlot = w / BASE_ITEMS.length;
+    const perSlot = w / MOBILE_ITEMS.length;
     const localX = clientX - rect.left;
     const clampedCenter = Math.max(perSlot / 2, Math.min(w - perSlot / 2, localX));
     const targetX = clampedCenter - perSlot / 2;
@@ -80,15 +83,15 @@ export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) 
 
     if (commit) {
       rawX.set(idx * perSlot);
-      onSelect(BASE_ITEMS[idx].id);
+      onSelect(MOBILE_ITEMS[idx].id);
     }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
-    dragScaleX.set(1.12);
-    dragScaleY.set(1.08);
+    dragScaleX.set(1.1);
+    dragScaleY.set(1.06);
     updateFromClientX(e.clientX, false);
   };
 
@@ -110,13 +113,12 @@ export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) 
 
   return (
     <nav
-      className="lg:hidden fixed bottom-3 left-3 right-3 z-40 rounded-full bg-[#0d1416]/68 backdrop-blur-2xl backdrop-saturate-[1.85] border border-white/[0.16] shadow-[0_16px_42px_rgba(0,0,0,0.72),inset_0_1px_0.5px_rgba(255,255,255,0.24),inset_0_-1px_0.5px_rgba(255,255,255,0.06)] p-1.5"
+      className="lg:hidden fixed bottom-3 left-3 right-3 mx-auto max-w-md z-40 rounded-full bg-[#11171a]/78 backdrop-blur-2xl backdrop-saturate-[1.85] border border-white/[0.14] shadow-[0_16px_42px_rgba(0,0,0,0.78),inset_0_1px_0.5px_rgba(255,255,255,0.22)] p-1.5"
       aria-label="Основная навигация"
     >
-      {/* Subtle curved glass sheen along the top edge */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-5 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/40 to-transparent"
+        className="pointer-events-none absolute inset-x-6 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/35 to-transparent"
       />
 
       <div
@@ -125,13 +127,12 @@ export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) 
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        className="relative grid grid-cols-5 items-center touch-none select-none cursor-grab active:cursor-grabbing"
+        className="relative grid grid-cols-4 items-center touch-none select-none cursor-grab active:cursor-grabbing"
       >
-        {/* Sliding iOS 26 Liquid Glass Active Lens */}
         <motion.div
           aria-hidden="true"
           style={{
-            width: `${100 / BASE_ITEMS.length}%`,
+            width: `${100 / MOBILE_ITEMS.length}%`,
             x: springX,
             scaleX: dragScaleX,
             scaleY: dragScaleY,
@@ -141,16 +142,15 @@ export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) 
           <div
             className={`w-full h-full rounded-full transition-colors duration-200 relative overflow-hidden ${
               dragging
-                ? 'bg-gradient-to-b from-white/[0.24] via-[#19f0a4]/20 to-white/[0.08] border border-white/35 shadow-[0_8px_24px_rgba(0,0,0,0.45),0_0_22px_rgba(25,240,164,0.22),inset_0_1px_1px_rgba(255,255,255,0.55)]'
-                : 'bg-gradient-to-b from-white/[0.14] via-[#19f0a4]/14 to-white/[0.04] border border-white/[0.22] shadow-[0_4px_14px_rgba(0,0,0,0.35),inset_0_1px_0.5px_rgba(255,255,255,0.36)]'
+                ? 'bg-gradient-to-b from-[#17624f]/90 via-[#104638]/85 to-[#0b3127]/90 border border-[#19f0a4]/45 shadow-[0_8px_24px_rgba(0,0,0,0.5),0_0_20px_rgba(25,240,164,0.2)]'
+                : 'bg-gradient-to-b from-[#134e40]/80 via-[#0d3a2f]/80 to-[#0a2b23]/85 border border-[#19f0a4]/25 shadow-[0_4px_14px_rgba(0,0,0,0.4),inset_0_1px_0.5px_rgba(255,255,255,0.25)]'
             }`}
           >
-            {/* Internal liquid refraction gleam */}
-            <div className="absolute inset-x-2 top-0.5 h-3 rounded-full bg-gradient-to-b from-white/30 to-transparent blur-[1px]" />
+            <div className="absolute inset-x-3 top-0.5 h-3 rounded-full bg-gradient-to-b from-white/20 to-transparent blur-[1px]" />
           </div>
         </motion.div>
 
-        {BASE_ITEMS.map((item, idx) => {
+        {MOBILE_ITEMS.map((item, idx) => {
           const Icon = item.icon;
           const active = dragging ? hoverIdx === idx : activeTab === item.id;
           return (
@@ -163,16 +163,11 @@ export function MobileBottomNav({activeTab, unreadSupport, onSelect}: NavProps) 
               }`}
             >
               <motion.div
-                animate={{scale: active ? (dragging ? 1.14 : 1.06) : 1, y: active && dragging ? -1 : 0}}
+                animate={{scale: active ? (dragging ? 1.12 : 1.05) : 1, y: active && dragging ? -1 : 0}}
                 transition={{type: 'spring', stiffness: 450, damping: 28}}
                 className="relative"
               >
                 <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} />
-                {item.id === 'support' && unreadSupport > 0 && (
-                  <span className="absolute -top-1 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#19f0a4] text-[#041911] text-[10px] font-extrabold flex items-center justify-center">
-                    {unreadSupport}
-                  </span>
-                )}
               </motion.div>
               <span className="text-[10px] font-semibold mt-0.5 leading-none whitespace-nowrap">
                 {item.label}

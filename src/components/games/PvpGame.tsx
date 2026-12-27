@@ -279,12 +279,21 @@ export function PvpWheelGame({
   const camRef = useRef<CameraState>({x: RINK_W / 2, y: RINK_H / 2, zoom: 1});
   const sparksRef = useRef<Spark[]>([]);
   const winnerIdRef = useRef<string | null>(null);
+  const participantsRef = useRef<PvpParticipant[]>(participants);
+  const roundIdRef = useRef<number>(roundId);
+  const roundHashRef = useRef<string>('');
+  const creditWinRef = useRef(creditWin);
+  const showToastRef = useRef(showToast);
 
   soundRef.current = soundEnabled;
   modeRef.current = mode;
   hockeySubRef.current = hockeySub;
   phaseRef.current = phase;
   previewActiveRef.current = previewActive;
+  participantsRef.current = participants;
+  roundIdRef.current = roundId;
+  creditWinRef.current = creditWin;
+  showToastRef.current = showToast;
 
   const activeList = previewActive ? PREVIEW_ZONES : participants;
   renderListRef.current = activeList;
@@ -293,6 +302,7 @@ export function PvpWheelGame({
     () => serverHash || pseudoHash(`vortex-pvp-${roundId}-${mode}`),
     [serverHash, roundId, mode],
   );
+  roundHashRef.current = roundHash;
 
   const sortedParticipants = useMemo(
     () => [...participants].sort((a, b) => b.amount - a.amount),
@@ -721,14 +731,19 @@ export function PvpWheelGame({
     [],
   );
 
-  // Redraw idle frames whenever list/mode/submode changes
+  // Redraw idle frames whenever list/mode/submode changes (also deferred 1 frame on mode mount)
   useEffect(() => {
     if (phase === 'spinning') return;
-    if (mode === 'roulette') {
-      renderRouletteFrame(angleRef.current);
-    } else {
-      renderHockeyFrame(winnerIdRef.current, phase === 'winner' ? 1 : 0);
-    }
+    const draw = () => {
+      if (mode === 'roulette') {
+        renderRouletteFrame(angleRef.current);
+      } else {
+        renderHockeyFrame(winnerIdRef.current, phase === 'winner' ? 1 : 0);
+      }
+    };
+    draw();
+    const raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
   }, [participants, previewActive, mode, hockeySub, phase, renderRouletteFrame, renderHockeyFrame]);
 
   const mapServerParticipants = useCallback(
@@ -745,8 +760,8 @@ export function PvpWheelGame({
     (chosen: PvpParticipant, isPreview: boolean, listOverride?: PvpParticipant[], roundIdOverride?: number, roundHashOverride?: string) => {
       const list = listOverride ?? renderListRef.current;
       const bank = list.reduce((s, p) => s + p.amount, 0);
-      const rId = roundIdOverride ?? roundId;
-      const rHash = roundHashOverride ?? roundHash;
+      const rId = roundIdOverride ?? roundIdRef.current;
+      const rHash = roundHashOverride ?? roundHashRef.current;
       const chance = bank > 0 ? round2((chosen.amount / bank) * 100) : 0;
       winnerIdRef.current = chosen.id;
       setWinner(chosen);
@@ -759,13 +774,13 @@ export function PvpWheelGame({
           creditedRoundKeysRef.current.add(creditKey);
           if (chosen.isUser || chosen.clientId === myClientId) {
             const payout = round2(bank);
-            creditWin(
+            creditWinRef.current(
               payout,
               `Победа PVP ${modeRef.current === 'roulette' ? 'Рулетка' : 'Хоккей'}`,
               `Банк ${formatStars(bank)} Stars`,
             );
             soundFX.win(soundRef.current);
-            showToast(`Победа! Забрали банк ${formatStars(payout)} Stars`, 'emerald');
+            showToastRef.current(`Победа! Забрали банк ${formatStars(payout)} Stars`, 'emerald');
           } else {
             soundFX.crash(soundRef.current);
           }
@@ -839,7 +854,7 @@ export function PvpWheelGame({
         }
       }, isPreview ? 2400 : 2800);
     },
-    [creditWin, myClientId, renderHockeyFrame, roundHash, roundId, showToast],
+    [myClientId, renderHockeyFrame],
   );
 
   // Trigger smooth 60fps spin / cinematic zoom-in puck run (synchronized with server winnerId + drawSeed when real)
@@ -856,7 +871,7 @@ export function PvpWheelGame({
       },
     ) => {
       stopLoops();
-      const list = isPreview ? PREVIEW_ZONES : (serverConfig?.list ?? participants);
+      const list = isPreview ? PREVIEW_ZONES : (serverConfig?.list ?? participantsRef.current);
       const bank = list.reduce((s, p) => s + p.amount, 0);
       if (list.length === 0 || bank <= 0) return;
 
@@ -960,15 +975,18 @@ export function PvpWheelGame({
           ? clamp((Date.now() + serverOffsetRef.current) - serverConfig.spinStartAt, 0, duration - 120)
           : 0;
         const t0 = performance.now() - elapsed;
+        let lastFrameAt = performance.now();
         let sparkFired = false;
 
         const animateHockey = (now: number) => {
+          const dtScale = clamp((now - lastFrameAt) / 16.67, 0.35, 2.2);
+          lastFrameAt = now;
           const t = Math.min(1, (now - t0) / duration);
           const cam = camRef.current;
 
           if (t < 0.44) {
-            pk.x += pk.vx;
-            pk.y += pk.vy;
+            pk.x += pk.vx * dtScale;
+            pk.y += pk.vy * dtScale;
             if (pk.x < 22 || pk.x > RINK_W - 22) {
               pk.vx *= -1;
               pk.x = clamp(pk.x, 22, RINK_W - 22);
@@ -989,8 +1007,8 @@ export function PvpWheelGame({
             const sub = (t - 0.44) / 0.4;
             const speedMult = 1 - sub * 0.72;
             const pull = 0.045 + sub * 0.13;
-            pk.x += pk.vx * speedMult + (goalX - pk.x) * pull;
-            pk.y += pk.vy * speedMult + (goalY - pk.y) * pull;
+            pk.x += (pk.vx * speedMult + (goalX - pk.x) * pull) * dtScale;
+            pk.y += (pk.vy * speedMult + (goalY - pk.y) * pull) * dtScale;
             pk.x = clamp(pk.x, 22, RINK_W - 22);
             pk.y = clamp(pk.y, 22, RINK_H - 22);
 
@@ -1039,7 +1057,7 @@ export function PvpWheelGame({
         rafRef.current = requestAnimationFrame(animateHockey);
       }
     },
-    [finalizeRound, participants, renderHockeyFrame, renderRouletteFrame, spawnSparks, stopLoops],
+    [finalizeRound, renderHockeyFrame, renderRouletteFrame, spawnSparks, stopLoops],
   );
 
   const applyServerRoom = useCallback(
@@ -1085,13 +1103,13 @@ export function PvpWheelGame({
             creditedRoundKeysRef.current.add(creditKey);
             if (winP.isUser || winP.clientId === myClientId) {
               const bank = mapped.reduce((s, p) => s + p.amount, 0);
-              creditWin(
+              creditWinRef.current(
                 round2(bank),
                 `Победа PVP ${room.mode === 'roulette' ? 'Рулетка' : 'Хоккей'}`,
                 `Банк ${formatStars(bank)} Stars`,
               );
               soundFX.win(soundRef.current);
-              showToast(`Победа! Забрали банк ${formatStars(round2(bank))} Stars`, 'emerald');
+              showToastRef.current(`Победа! Забрали банк ${formatStars(round2(bank))} Stars`, 'emerald');
             }
           }
         }
@@ -1108,10 +1126,13 @@ export function PvpWheelGame({
         }
       }
     },
-    [creditWin, mapServerParticipants, myClientId, runAnimation, showToast],
+    [mapServerParticipants, myClientId, runAnimation],
   );
 
-  // Real-time shared room polling so PC & Phone stay synced
+  const applyServerRoomRef = useRef(applyServerRoom);
+  applyServerRoomRef.current = applyServerRoom;
+
+  // Real-time shared room polling so PC & Phone stay synced WITHOUT resetting active animations
   useEffect(() => {
     let cancelled = false;
     stopLoops();
@@ -1121,6 +1142,7 @@ export function PvpWheelGame({
     setPhase('waiting');
     winnerIdRef.current = null;
     lastSliceIdRef.current = null;
+    lastAnimatedKeyRef.current = '';
     camRef.current = {x: RINK_W / 2, y: RINK_H / 2, zoom: 1};
 
     const poll = async () => {
@@ -1142,7 +1164,7 @@ export function PvpWheelGame({
           history?: PvpHistoryEntry[];
         };
         if (!cancelled && data.ok && data.room) {
-          applyServerRoom(data.room, data.serverNow, data.history);
+          applyServerRoomRef.current(data.room, data.serverNow, data.history);
         }
       } catch {
         if (!cancelled) setRoomOnline(false);
@@ -1157,7 +1179,7 @@ export function PvpWheelGame({
       cancelled = true;
       window.clearInterval(iv);
     };
-  }, [mode, hockeySub, applyServerRoom, stopLoops]);
+  }, [mode, hockeySub, stopLoops]);
 
   const parsedBet = useMemo(() => {
     const num = Number(betInput);
@@ -1433,8 +1455,21 @@ export function PvpWheelGame({
           <div className="relative flex justify-center">
             <canvas
               ref={hockeyCanvasRef}
-              className="w-full max-w-[360px] h-auto aspect-[360/248] rounded-2xl block"
+              onClick={() => {
+                if (phase === 'waiting' && participants.length === 0) runAnimation(true);
+              }}
+              className="w-full max-w-[360px] h-auto aspect-[360/248] rounded-2xl block cursor-pointer"
             />
+            {phase === 'waiting' && participants.length === 0 && (
+              <button
+                type="button"
+                onClick={() => runAnimation(true)}
+                className="absolute bottom-3 left-1/2 -translate-x-1/2 h-8 px-3.5 rounded-full bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-[11px] font-extrabold text-sky-200 inline-flex items-center gap-1.5 backdrop-blur-md cursor-pointer transition-colors"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Запустить демо шайбы</span>
+              </button>
+            )}
           </div>
         )}
 

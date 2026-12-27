@@ -170,7 +170,7 @@ export interface SupportTicket {
 }
 
 /* RBAC & Admin Management */
-export type StaffRole = 'owner' | 'admin' | 'moderator' | 'support' | 'player';
+export type StaffRole = 'owner' | 'engineer' | 'admin' | 'moderator' | 'support' | 'player';
 
 export type PermissionKey =
   | 'analytics'
@@ -188,7 +188,7 @@ export interface StaffMember {
   id: string;
   name: string;
   handle: string;
-  role: 'admin' | 'moderator' | 'support';
+  role: 'engineer' | 'admin' | 'moderator' | 'support';
   accessCode: string;
   createdAt: number;
   lastLoginAt?: number;
@@ -210,6 +210,7 @@ export interface WithdrawalRequest {
   createdAt: number;
   processedAt?: number;
   processedBy?: string;
+  rejectReason?: string;
 }
 
 export type BannerTheme = 'emerald' | 'ocean' | 'crimson' | 'amber' | 'violet';
@@ -349,6 +350,23 @@ export interface StarsPaymentLog {
   amountStars: number;
   payload: string;
   createdAt: number;
+}
+
+export interface AdminBotFinance {
+  telegramConnected: boolean;
+  telegramBotStarBalance: number | null;
+  telegramBotError?: string;
+  telegramStarIncomeTracked: number;
+  starsPaymentsCount: number;
+  tonDepositsTotal: number;
+  approvedWithdrawalsTotal: number;
+  pendingWithdrawalsTotal: number;
+  pendingWithdrawalsCount: number;
+  playersHeldStars: number;
+  playersCount: number;
+  serverTotalTurnover: number;
+  netBotCashflowStars: number;
+  updatedAt: number;
 }
 
 export interface AiInsightsReport {

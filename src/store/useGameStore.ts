@@ -136,7 +136,7 @@ export interface PersistedState {
   totalRefEarned: number;
   totalReferrals: number;
   activeRoleOverride: StaffRole;
-  rolePermissions: Record<'admin' | 'moderator' | 'support', PermissionKey[]>;
+  rolePermissions: Record<'engineer' | 'admin' | 'moderator' | 'support', PermissionKey[]>;
   disabledGames: GameId[];
   disabledCases: string[];
   joinedGiveawayIds: string[];
@@ -212,6 +212,7 @@ function makeInitialState(): PersistedState {
     totalReferrals: 0,
     activeRoleOverride: 'player',
     rolePermissions: {
+      engineer: [...ROLE_META.engineer.defaultPerms],
       admin: [...ROLE_META.admin.defaultPerms],
       moderator: [...ROLE_META.moderator.defaultPerms],
       support: [...ROLE_META.support.defaultPerms],
@@ -282,6 +283,9 @@ function loadState(): PersistedState {
       nftRefCheck: parsed.nftRefCheck || base.nftRefCheck,
       rolePermissions: parsed.rolePermissions
         ? {
+            engineer: Array.isArray(parsed.rolePermissions.engineer)
+              ? parsed.rolePermissions.engineer
+              : base.rolePermissions.engineer,
             admin: Array.isArray(parsed.rolePermissions.admin)
               ? parsed.rolePermissions.admin
               : base.rolePermissions.admin,
@@ -332,6 +336,7 @@ export function useGameStore() {
   const lastCheckinKeyRef = useRef('');
   const [toast, setToast] = useState<{id: number; text: string; tone?: 'emerald' | 'gold' | 'red'} | null>(null);
   const [rtpConfig, setRtpConfig] = useState<RtpConfig>(() => ({...DEFAULT_RTP_CONFIG}));
+  const [giftPrices, setGiftPrices] = useState<Record<string, number>>({});
 
   // Sync real Telegram Mini App user profile when launched inside Telegram
   useEffect(() => {
@@ -526,11 +531,25 @@ export function useGameStore() {
     }
   }, []);
 
+  const refreshGiftPrices = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/config/gifts');
+      if (!resp.ok) return;
+      const data = (await resp.json().catch(() => ({}))) as {giftPrices?: Record<string, number>};
+      if (data.giftPrices && typeof data.giftPrices === 'object') {
+        setGiftPrices(data.giftPrices);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     void refreshGiveaways();
     void refreshUserTickets();
     void refreshRtpConfig();
-  }, [refreshGiveaways, refreshUserTickets, refreshRtpConfig]);
+    void refreshGiftPrices();
+  }, [refreshGiveaways, refreshUserTickets, refreshRtpConfig, refreshGiftPrices]);
 
   // Report basic session telemetry to Express server for Owner DATA & anti-fraud view
   useEffect(() => {
@@ -785,6 +804,28 @@ export function useGameStore() {
     },
     [showToast]
   );
+
+  const consumeGiftForUpgrade = useCallback((instanceId: string, targetName: string): number => {
+    const found = stateRef.current.inventory.find((g) => g.instanceId === instanceId);
+    if (!found || found.locked) return 0;
+    const stakeVal = Math.max(10, Math.round(found.price));
+    setState((prev) => ({
+      ...prev,
+      inventory: prev.inventory.filter((g) => g.instanceId !== instanceId),
+      totalTurnover: round2(prev.totalTurnover + stakeVal),
+      totalActions: prev.totalActions + 1,
+      xp: Math.round(prev.xp + stakeVal),
+      transactions: addTx(
+        prev,
+        'bet',
+        'Апгрейдер: подарок',
+        `${found.name} → ${targetName}`,
+        -stakeVal,
+        `Ставка подарком ${found.name}`
+      ),
+    }));
+    return stakeVal;
+  }, []);
 
   const toggleGiftLock = useCallback((instanceId: string) => {
     setState((prev) => ({
@@ -1306,7 +1347,8 @@ export function useGameStore() {
   );
 
   const rejectWithdrawal = useCallback(
-    (id: string) => {
+    (id: string, reason?: string) => {
+      const cleanReason = reason?.trim() || 'Отклонён администратором';
       setState((prev) => {
         const target = prev.withdrawals.find((w) => w.id === id);
         if (!target || target.status !== 'pending') return prev;
@@ -1316,16 +1358,28 @@ export function useGameStore() {
           ...prev,
           balance: nextBalance,
           withdrawals: prev.withdrawals.map((w) =>
-            w.id === id ? {...w, status: 'rejected', processedAt: Date.now(), processedBy: prev.userHandle} : w
+            w.id === id
+              ? {
+                  ...w,
+                  status: 'rejected',
+                  processedAt: Date.now(),
+                  processedBy: prev.userHandle,
+                  rejectReason: cleanReason,
+                }
+              : w
           ),
           players: isSelf ? syncSelfPlayer(prev, {balance: nextBalance}) : prev.players,
           transactions: isSelf
-            ? addTx(prev, 'bonus', `Возврат вывода ${id}`, 'Отклонён администратором', target.amount)
+            ? addTx(prev, 'bonus', `Возврат вывода ${id}`, cleanReason, target.amount)
             : prev.transactions,
-          auditLogs: pushAudit(prev, `Отклонён вывод ${id} (возврат ${formatStars(target.amount)} Stars)`, target.playerHandle),
+          auditLogs: pushAudit(
+            prev,
+            `Отклонён вывод ${id} (${cleanReason} · возврат ${formatStars(target.amount)} Stars)`,
+            target.playerHandle
+          ),
         };
       });
-      showToast(`Вывод ${id} отклонён, Stars возвращены`, 'gold');
+      showToast(`Вывод ${id} отклонён`, 'gold');
     },
     [showToast]
   );
@@ -1741,10 +1795,11 @@ export function useGameStore() {
   );
 
   const syncRolePermissions = useCallback(
-    (perms: Record<'admin' | 'moderator' | 'support', PermissionKey[]>) => {
+    (perms: Record<'engineer' | 'admin' | 'moderator' | 'support', PermissionKey[]>) => {
       setState((prev) => ({
         ...prev,
         rolePermissions: {
+          engineer: Array.isArray(perms.engineer) ? perms.engineer : prev.rolePermissions.engineer,
           admin: Array.isArray(perms.admin) ? perms.admin : prev.rolePermissions.admin,
           moderator: Array.isArray(perms.moderator) ? perms.moderator : prev.rolePermissions.moderator,
           support: Array.isArray(perms.support) ? perms.support : prev.rolePermissions.support,
@@ -1976,7 +2031,7 @@ export function useGameStore() {
   );
 
   const toggleRolePermission = useCallback(
-    (role: 'admin' | 'moderator' | 'support', perm: PermissionKey) => {
+    (role: 'engineer' | 'admin' | 'moderator' | 'support', perm: PermissionKey) => {
       setState((prev) => {
         const current = prev.rolePermissions[role] || [];
         const has = current.includes(perm);
@@ -2077,9 +2132,14 @@ export function useGameStore() {
     setRtpConfig({...serverRtp});
   }, []);
 
+  const syncServerGiftPrices = useCallback((serverPrices: Record<string, number>) => {
+    setGiftPrices({...serverPrices});
+  }, []);
+
   return {
     state,
     rtpConfig,
+    giftPrices,
     toast,
     hasPermission,
     canAccessAdmin,
@@ -2087,16 +2147,19 @@ export function useGameStore() {
     refreshGiveaways,
     refreshUserTickets,
     refreshRtpConfig,
+    refreshGiftPrices,
     syncServerPlayers,
     syncServerTickets,
     syncServerVouchers,
     syncServerWithdrawals,
     syncServerGiveaways,
     syncServerRtpConfig,
+    syncServerGiftPrices,
     spendStars,
     creditWin,
     addGiftToInventory,
     sellGift,
+    consumeGiftForUpgrade,
     toggleGiftLock,
     claimRakeback,
     claimStreakBonus,

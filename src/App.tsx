@@ -39,7 +39,7 @@ export default function App() {
   // Server-issued admin session kept strictly in React memory (never persisted to localStorage)
   const [adminSession, setAdminSession] = useState<{
     token: string;
-    role: 'owner' | 'admin' | 'moderator' | 'support';
+    role: 'owner' | 'engineer' | 'admin' | 'moderator' | 'support';
     handle: string;
     name: string;
   } | null>(null);
@@ -122,7 +122,7 @@ export default function App() {
     setOwnerPreviewRole(payload.role);
     if (payload.rolePermissions) {
       store.syncRolePermissions(
-        payload.rolePermissions as Record<'admin' | 'moderator' | 'support', PermissionKey[]>
+        payload.rolePermissions as Record<'engineer' | 'admin' | 'moderator' | 'support', PermissionKey[]>
       );
     }
     store.setActiveRoleOverride(payload.role);
@@ -191,9 +191,11 @@ export default function App() {
           walletConnected={state.walletConnected}
           garlandEnabled={state.garlandEnabled}
           adminUnlocked={adminUnlocked}
+          unreadSupport={unreadSupport}
           backLabel={backLabel}
           onBack={onBack}
           onOpenSettings={() => setModal('settings')}
+          onOpenSupport={() => navigateTab('support')}
           onOpenAdminLock={handleOpenAdminLock}
           onOpenConnect={() => setModal('connect')}
           onOpenWallet={() => setModal('wallet')}
@@ -214,7 +216,6 @@ export default function App() {
                   {activeGame === null && (
                     <HomeView
                       banners={state.banners}
-                      liveDrops={state.liveDrops}
                       disabledGames={state.disabledGames}
                       giveaways={state.giveaways}
                       joinedGiveawayIds={state.joinedGiveawayIds}
@@ -269,9 +270,12 @@ export default function App() {
                   {activeGame === 'upgrader' && (
                     <UpgraderGame
                       balance={state.balance}
+                      inventory={state.inventory}
                       soundEnabled={state.soundEnabled}
                       rtpPct={store.rtpConfig.upgrader}
+                      giftPrices={store.giftPrices}
                       spendStars={store.spendStars}
+                      consumeGiftForUpgrade={store.consumeGiftForUpgrade}
                       addGiftToInventory={store.addGiftToInventory}
                       showToast={store.showToast}
                     />
@@ -324,7 +328,6 @@ export default function App() {
               {activeTab === 'cases' && (
                 <CasesView
                   balance={state.balance}
-                  liveDrops={state.liveDrops}
                   disabledCases={state.disabledCases}
                   lastDailyCaseAt={state.lastDailyCaseAt}
                   soundEnabled={state.soundEnabled}
@@ -432,7 +435,9 @@ export default function App() {
                   disabledCases={state.disabledCases}
                   rolePermissions={state.rolePermissions}
                   rtpConfig={store.rtpConfig}
+                  giftPrices={store.giftPrices}
                   onSyncRtpConfig={store.syncServerRtpConfig}
+                  onSyncGiftPrices={store.syncServerGiftPrices}
                   onSyncPlayers={store.syncServerPlayers}
                   onSyncTickets={store.syncServerTickets}
                   onSyncVouchers={store.syncServerVouchers}

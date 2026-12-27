@@ -2,15 +2,13 @@ import {useMemo, useState} from 'react';
 import {Lock, ShieldAlert} from 'lucide-react';
 import {CASES, GIFT_BY_ID, RARITY_STYLES} from '../data/catalog';
 import {formatStars} from '../store/useGameStore';
-import type {CaseDefinition, GiftDefinition, LiveDropItem} from '../types/app';
+import type {CaseDefinition, GiftDefinition} from '../types/app';
 import {soundFX} from '../utils/sound';
 import {GiftIcon, StarGlyph} from './GiftIcon';
-import {LiveDropsStrip} from './LiveDropsStrip';
 import {ModalShell} from './Modals';
 
 interface CasesViewProps {
   balance: number;
-  liveDrops: LiveDropItem[];
   disabledCases: string[];
   lastDailyCaseAt: number;
   soundEnabled: boolean;
@@ -26,7 +24,6 @@ interface CasesViewProps {
 
 export function CasesView({
   balance,
-  liveDrops,
   disabledCases,
   lastDailyCaseAt,
   soundEnabled,
@@ -101,17 +98,11 @@ export function CasesView({
   if (!activeCase) {
     return (
       <div className="space-y-4">
-        <LiveDropsStrip drops={liveDrops} />
-
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-extrabold text-white">Кейсы</h1>
-          <span className="text-xs text-[#8b9a9e]">{CASES.length} коллекций</span>
-        </div>
-
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {CASES.map((c) => {
             const isDailyLocked = (c.id === 'nft' || c.id === 'free') && !dailyReady;
             const isDisabled = disabledCases.includes(c.id);
+            const isSeasonalGlow = c.id === 'newyear' || c.id === 'snowball';
             return (
               <button
                 key={c.id}
@@ -123,11 +114,15 @@ export function CasesView({
                   }
                   onSelectCase(c.id);
                 }}
-                className={`group relative rounded-3xl bg-[#0e1315] border border-white/[0.08] overflow-hidden text-left flex flex-col transition-all cursor-pointer ${
-                  isDisabled ? 'opacity-65' : 'hover:border-white/[0.2] hover:-translate-y-0.5'
+                className={`group relative rounded-[24px] bg-[#0e1316] overflow-hidden text-left flex flex-col transition-all cursor-pointer ${
+                  isSeasonalGlow
+                    ? 'border border-[#e2f2ff]/30 shadow-[0_0_24px_-10px_rgba(200,235,255,0.28)]'
+                    : 'border border-white/[0.07]'
+                } ${
+                  isDisabled ? 'opacity-65' : 'hover:border-white/[0.22] hover:-translate-y-0.5'
                 }`}
               >
-                <div className="relative aspect-square bg-[#050809] overflow-hidden flex items-center justify-center">
+                <div className="relative aspect-[1/0.92] bg-[#040608] overflow-hidden flex items-center justify-center">
                   <img
                     src={c.image}
                     alt={c.name}
@@ -144,29 +139,34 @@ export function CasesView({
                       <span className="text-xs font-extrabold text-white">Техработы</span>
                     </div>
                   )}
-                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0e1315] to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0e1316] via-[#0e1316]/65 to-transparent" />
                 </div>
 
-                <div className="p-3.5 pt-1 flex flex-col gap-2.5 flex-1">
+                <div className="px-3.5 pb-3.5 pt-1 flex flex-col gap-2.5 flex-1">
                   <div>
-                    <h2 className="text-sm sm:text-base font-extrabold text-white leading-snug">
+                    <h2 className="text-[15px] sm:text-base font-extrabold text-white leading-snug truncate">
+                      {c.id === 'newyear' ? '🎄 ' : c.id === 'snowball' ? '❄️ ' : ''}
                       {c.name}
                     </h2>
-                    <p className="text-xs text-[#8b9a9e] mt-0.5">{c.subtitle}</p>
+                    <p className="text-xs text-[#8b9a9e] mt-0.5 truncate">
+                      {c.id === 'nft' ? 'Внутри только NFT' : c.subtitle}
+                    </p>
                   </div>
                   <div
-                    className={`mt-auto h-10 rounded-full flex items-center justify-center gap-1.5 text-sm font-bold tabular-nums ${
+                    className={`mt-auto h-10 rounded-xl flex items-center justify-center gap-1.5 text-sm font-extrabold tabular-nums transition-colors ${
                       c.price === 0
                         ? isDailyLocked
                           ? 'bg-white/[0.06] text-[#8b9a9e]'
-                          : 'bg-white/[0.12] text-white'
-                        : 'bg-white/[0.1] text-white'
+                          : 'bg-white/[0.12] group-hover:bg-white/[0.18] text-white'
+                        : 'bg-white/[0.09] group-hover:bg-white/[0.15] text-white'
                     }`}
                   >
                     {isDisabled ? (
                       <span className="text-amber-300 text-xs">Отключён</span>
+                    ) : c.id === 'nft' ? (
+                      <span>{isDailyLocked ? 'Ожидайте 12 ч' : 'Бесплатно'}</span>
                     ) : c.freeLabel ? (
-                      <span>{isDailyLocked ? 'Открыт' : c.freeLabel}</span>
+                      <span>{isDailyLocked ? 'Открыт' : '★ 0'}</span>
                     ) : (
                       <>
                         <StarGlyph className="w-3.5 h-3.5 text-white" />

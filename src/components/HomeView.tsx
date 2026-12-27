@@ -3,14 +3,12 @@ import {useEffect, useState} from 'react';
 import {Check, Crown, Gift, LifeBuoy, Lock, Megaphone, Trophy, Users, X} from 'lucide-react';
 import {BANNER_THEMES, getNextRank, getRankForXp} from '../data/catalog';
 import {formatStars} from '../store/useGameStore';
-import type {BroadcastItem, GameId, Giveaway, LiveDropItem, MainTab, PromoBanner} from '../types/app';
+import type {BroadcastItem, GameId, Giveaway, MainTab, PromoBanner} from '../types/app';
 import {GiftIcon, StarGlyph} from './GiftIcon';
-import {LiveDropsStrip} from './LiveDropsStrip';
 import {ModalShell} from './Modals';
 
 interface HomeViewProps {
   banners: PromoBanner[];
-  liveDrops: LiveDropItem[];
   disabledGames: GameId[];
   giveaways: Giveaway[];
   joinedGiveawayIds: string[];
@@ -72,7 +70,6 @@ const tileVars = {
 
 export function HomeView({
   banners,
-  liveDrops,
   disabledGames,
   giveaways,
   joinedGiveawayIds,
@@ -157,13 +154,7 @@ export function HomeView({
   };
 
   return (
-    <div className="space-y-4">
-      {/* 1. Live Drops Ticker */}
-      <LiveDropsStrip
-        drops={liveDrops}
-        onClickItem={(d) => (d.source === 'case' ? onNavigateTab('cases') : onOpenGame('crash'))}
-      />
-
+    <div className="space-y-3.5">
       {/* Latest Admin Broadcast Announcement */}
       {latestBroadcast && (
         <motion.div
@@ -212,6 +203,61 @@ export function HomeView({
           </button>
         </motion.div>
       )}
+
+      {/* Hero Promo Banner matching Screenshot 4 ("Выполняй задания / Забирай билеты") */}
+      <motion.button
+        type="button"
+        whileHover={{y: -2}}
+        whileTap={{scale: 0.985}}
+        onClick={() => setModal('calendar')}
+        className="btn-shimmer w-full relative rounded-[24px] overflow-hidden bg-gradient-to-r from-[#d8234a] via-[#ef3e63] to-[#b5174d] border border-rose-300/30 px-4 py-3.5 text-left flex items-center justify-between gap-3 cursor-pointer shadow-[0_12px_30px_-10px_rgba(239,62,99,0.55)]"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-8 -top-8 w-44 h-44 rounded-full bg-white/15 blur-2xl"
+        />
+        <div className="relative z-10 min-w-0 space-y-1">
+          <span className="inline-block px-3 py-1 rounded-xl bg-white text-[#d8234a] text-base sm:text-lg font-extrabold tracking-tight shadow-sm leading-tight">
+            Выполняй задания
+          </span>
+          <p className="text-lg sm:text-xl font-extrabold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.28)] pl-0.5 leading-tight">
+            Забирай билеты
+          </p>
+        </div>
+
+        {/* Crisp Ruby VIP Book + Golden Star Coin Artwork */}
+        <div className="relative z-10 w-24 h-16 sm:w-28 sm:h-20 shrink-0 flex items-center justify-center pointer-events-none">
+          <svg viewBox="0 0 110 80" className="w-full h-full drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)]">
+            <defs>
+              <linearGradient id="vipPassGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#9f1239" />
+                <stop offset="100%" stopColor="#4c0519" />
+              </linearGradient>
+              <linearGradient id="goldCoinGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fde047" />
+                <stop offset="55%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#b45309" />
+              </linearGradient>
+            </defs>
+            <g transform="rotate(14 55 40)">
+              <rect x="30" y="6" width="52" height="66" rx="8" fill="url(#vipPassGrad)" stroke="#fda4af" strokeWidth="1.5" strokeOpacity="0.6" />
+              <rect x="34" y="10" width="44" height="58" rx="5" fill="none" stroke="#fbbf24" strokeWidth="1" strokeOpacity="0.45" />
+              <polygon
+                points="56,22 60,31 70,32 62,38 64,48 56,43 48,48 50,38 42,32 52,31"
+                fill="url(#goldCoinGrad)"
+              />
+            </g>
+            <circle cx="84" cy="56" r="14" fill="url(#goldCoinGrad)" stroke="#fef08a" strokeWidth="1.5" />
+            <polygon
+              points="84,48 86.2,52.8 91.4,53.4 87.5,57 88.6,62 84,59.4 79.4,62 80.5,57 76.6,53.4 81.8,52.8"
+              fill="#78350f"
+              opacity="0.55"
+            />
+            <circle cx="24" cy="20" r="3" fill="#fde047" opacity="0.85" />
+            <circle cx="96" cy="18" r="2.2" fill="#ffffff" opacity="0.75" />
+          </svg>
+        </div>
+      </motion.button>
 
       {/* Dynamic Owner-Created Promo Banners */}
       {activeBanners.map((bn) => {
@@ -286,80 +332,15 @@ export function HomeView({
         );
       })}
 
-      {/* Support Banner (full-width after removing hourly promo) */}
-      <motion.button
-        type="button"
-        whileHover={{y: -2}}
-        whileTap={{scale: 0.985}}
-        onClick={() => onNavigateTab('support')}
-        className="btn-shimmer w-full relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#2b4eff] via-[#4f46e5] to-[#6d28d9] border border-indigo-300/25 px-4 py-3.5 text-left flex items-center justify-between gap-3 cursor-pointer"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="w-11 h-11 rounded-2xl bg-white/18 border border-white/25 text-white flex items-center justify-center shrink-0">
-            <LifeBuoy className="w-5 h-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm sm:text-base font-extrabold text-white leading-tight truncate">
-              Поддержка 24/7 — нужна помощь?
-            </p>
-            <p className="text-xs text-indigo-100/90 mt-0.5 truncate">
-              Тикеты по играм, выводам и пополнению
-            </p>
-          </div>
-        </div>
-        <span className="h-8 px-3.5 rounded-full bg-white text-[#3730a3] text-xs font-extrabold flex items-center shrink-0 whitespace-nowrap">
-          Открыть →
-        </span>
-      </motion.button>
-
-      {/* Rank Progress (Bronze 1 → Diamond 3) */}
-      <button
-        type="button"
-        onClick={() => onNavigateTab('profile')}
-        className="w-full rounded-2xl bg-[#101618] border border-white/[0.07] hover:border-white/[0.15] p-3.5 text-left transition-colors cursor-pointer"
-      >
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 ${rank.badgeCls}`}>
-              <Crown className="w-3 h-3" />
-              {rank.label}
-            </span>
-            <span className="text-xs text-[#8b9a9e] truncate">
-              Рейкбек <strong className="text-[#19f0a4]">{rank.rakebackPct}%</strong>
-              {rank.vipSupport ? ' · VIP-поддержка' : ' · Ваучеры открыты'}
-            </span>
-          </div>
-          <span className="text-[11px] font-mono-num text-[#cbd5e1] shrink-0">
-            {nextRank ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP` : 'MAX'}
-          </span>
-        </div>
-        <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-          <div
-            className="h-full rounded-full transition-all duration-500"
-            style={{
-              width: `${xpProgress}%`,
-              background: `linear-gradient(90deg, ${rank.accentHex}, #19f0a4)`,
-            }}
-          />
-        </div>
-      </button>
-
-      {/* Original Game Library Grid with staggered spring entrance */}
+      {/* 3x3 Vibrant Game Tiles Grid leading immediately below Hero Banner */}
       <section aria-label="Игровые режимы">
-        <div className="flex items-center justify-between mb-2.5 px-1">
-          <h2 className="text-sm font-bold text-[#cbd5e1]">Игровые режимы</h2>
-          <span className="text-xs text-[#8b9a9e] tabular-nums">
-            Ваш оборот: <strong className="text-[#19f0a4]">{formatStars(totalTurnover)} Stars</strong>
-          </span>
-        </div>
-
         <motion.div
           variants={containerVars}
           initial="hidden"
           animate="show"
           className="grid grid-cols-3 gap-2.5 sm:gap-3.5"
         >
-          {/* 1. Апгрейдер — User WebP */}
+          {/* 1. Апгрейдер */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -380,7 +361,7 @@ export function HomeView({
             {isDisabled('upgrader') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 2. UFC — User WebP */}
+          {/* 2. UFC */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -401,7 +382,7 @@ export function HomeView({
             {isDisabled('ufc') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 3. PVP — User WebP with VT brand overlay replacing RG */}
+          {/* 3. PVP */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -419,7 +400,6 @@ export function HomeView({
                 isDisabled('pvp') ? 'grayscale-[0.7] blur-[1px]' : 'group-hover:scale-105'
               }`}
             />
-            {/* Clean circular VT emblem replacing baked RG logo */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute left-1/2 top-[43.4%] -translate-x-1/2 -translate-y-1/2 w-[21%] aspect-square rounded-full bg-[#091c15] border-[1.5px] border-[#34d399]/70 flex items-center justify-center shadow-[0_2px_10px_rgba(0,0,0,0.45)] transition-transform duration-300 group-hover:scale-105"
@@ -428,7 +408,6 @@ export function HomeView({
                 VT
               </span>
             </div>
-            {/* Cover far-right partial R badge edge cleanly */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute right-[-5%] top-[53.5%] w-[16%] aspect-square rounded-full bg-[#15694e]/95 border border-white/15 flex items-center justify-center"
@@ -440,7 +419,7 @@ export function HomeView({
             {isDisabled('pvp') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 4. Ракетка (Crash) — User WebP */}
+          {/* 4. Ракетка */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -461,7 +440,7 @@ export function HomeView({
             {isDisabled('crash') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 5. MineSlot — User WebP */}
+          {/* 5. MineSlot */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -482,7 +461,7 @@ export function HomeView({
             {isDisabled('mineslot') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 6. Кирка — User WebP */}
+          {/* 6. Кирка */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -503,28 +482,28 @@ export function HomeView({
             {isDisabled('pickaxe') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 7. Розыгрыши (replaced removed «Кепка») */}
+          {/* 7. Розыгрыши (burgundy-wine style matching Screenshot 4) */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
             whileTap={{scale: 0.96}}
             type="button"
             onClick={() => setModal('giveaways')}
-            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-gradient-to-b from-[#9e4959] via-[#762c3b] to-[#431621] p-2.5 sm:p-3.5 flex flex-col items-center justify-end text-center cursor-pointer ring-1 ring-white/25 shadow-lg"
+            className="btn-shimmer group relative aspect-[3/4] rounded-[22px] sm:rounded-3xl overflow-hidden bg-gradient-to-b from-[#7a313e] via-[#511a26] to-[#270b13] p-2.5 sm:p-3.5 flex flex-col items-center justify-end text-center cursor-pointer ring-1 ring-white/20 shadow-lg"
           >
-            <div className="absolute right-[-14px] top-[18%] w-20 h-20 rounded-full bg-amber-400/20 blur-xl pointer-events-none" />
-            <div className="absolute top-[16%] left-1/2 -translate-x-1/2 w-[58%] aspect-square rounded-3xl bg-white/12 border border-white/20 backdrop-blur-sm flex items-center justify-center shadow-xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-              <Gift className="w-8 h-8 sm:w-11 sm:h-11 text-amber-200 drop-shadow" strokeWidth={1.8} />
+            <div className="absolute -right-6 top-6 w-20 h-20 rounded-full bg-amber-500/20 blur-xl pointer-events-none" />
+            <div className="absolute top-[16%] left-1/2 -translate-x-1/2 w-[56%] aspect-square flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+              <Gift className="w-11 h-11 sm:w-14 sm:h-14 text-[#18191d] fill-[#2a2c34] stroke-white/75 drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)]" strokeWidth={1.6} />
             </div>
-            <span className="relative z-10 inline-flex items-center px-2.5 py-0.5 mb-1 rounded-full bg-black/45 border border-white/15 text-[10px] font-bold text-amber-200 tabular-nums">
-              {activeGiveaways.length} активн.
+            <span className="relative z-10 inline-flex items-center px-2.5 py-0.5 mb-1.5 rounded-full bg-black/55 border border-white/15 text-[10px] font-bold text-slate-200 tabular-nums">
+              {activeGiveaways.length} активных
             </span>
-            <span className="relative z-10 text-[12px] sm:text-base font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)] tracking-tight leading-tight">
+            <span className="relative z-10 text-[13px] sm:text-base font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] tracking-tight leading-tight">
               Розыгрыши
             </span>
           </motion.button>
 
-          {/* 8. Дорога подарков — User WebP */}
+          {/* 8. Дорога подарков */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -545,7 +524,7 @@ export function HomeView({
             {isDisabled('chance') && <MaintenanceOverlay />}
           </motion.button>
 
-          {/* 9. Мины (5x5 Mines) — User WebP */}
+          {/* 9. Мины */}
           <motion.button
             variants={tileVars}
             whileHover={{y: -4, scale: 1.02}}
@@ -568,8 +547,66 @@ export function HomeView({
         </motion.div>
       </section>
 
+      {/* Rank Progress & Quick Support Strip below the 3x3 Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('profile')}
+          className="w-full rounded-2xl bg-[#101618] border border-white/[0.07] hover:border-white/[0.15] p-3.5 text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 ${rank.badgeCls}`}>
+                <Crown className="w-3 h-3" />
+                {rank.label}
+              </span>
+              <span className="text-xs text-[#8b9a9e] truncate">
+                Рейкбек <strong className="text-[#19f0a4]">{rank.rakebackPct}%</strong>
+              </span>
+            </div>
+            <span className="text-[11px] font-mono-num text-[#cbd5e1] shrink-0">
+              {nextRank ? `${formatStars(xp)} / ${formatStars(nextRank.minXp)} XP` : 'MAX'}
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${xpProgress}%`,
+                background: `linear-gradient(90deg, ${rank.accentHex}, #19f0a4)`,
+              }}
+            />
+          </div>
+        </button>
+
+        <motion.button
+          type="button"
+          whileHover={{y: -1}}
+          whileTap={{scale: 0.985}}
+          onClick={() => onNavigateTab('support')}
+          className="btn-shimmer w-full rounded-2xl overflow-hidden bg-gradient-to-r from-[#233f9e] via-[#4338ca] to-[#5b21b6] border border-indigo-300/20 px-3.5 py-3 text-left flex items-center justify-between gap-2.5 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0">
+              <LifeBuoy className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-white truncate">
+                Поддержка 24/7
+              </p>
+              <p className="text-[11px] text-indigo-100/85 truncate">
+                Тикеты и пополнение
+              </p>
+            </div>
+          </div>
+          <span className="h-7 px-3 rounded-full bg-white text-[#3730a3] text-[11px] font-extrabold flex items-center shrink-0">
+            Открыть →
+          </span>
+        </motion.button>
+      </div>
+
       {/* Neutral bottom caption for direct admin top-up */}
-      <p className="text-center text-[11px] text-[#6f7e82] pt-1 pb-2 leading-relaxed">
+      <p className="text-center text-[11px] text-[#6f7e82] pt-0.5 pb-2 leading-relaxed">
         Также вы можете пополнить баланс напрямую через администратора в разделе{' '}
         <button
           type="button"

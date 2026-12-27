@@ -54,14 +54,17 @@ import {
   CASES,
   DEFAULT_RTP_CONFIG,
   GAMES_META,
+  GIFTS,
   OPERATOR_MACROS,
   PERMISSION_LABELS,
   ROLE_META,
   RTP_GAME_META,
   SUPPORT_CATEGORIES,
+  WITHDRAWAL_REJECT_TEMPLATES,
 } from '../data/catalog';
 import {formatStars, round2} from '../store/useGameStore';
 import type {
+  AdminBotFinance,
   AiInsightsReport,
   AuditLogEntry,
   BannerTheme,
@@ -85,7 +88,7 @@ import type {
   WithdrawalRequest,
   WithdrawalStatus,
 } from '../types/app';
-import {StarGlyph} from './GiftIcon';
+import {GiftIcon, StarGlyph} from './GiftIcon';
 
 type AdminSection =
   | 'analytics'
@@ -119,9 +122,11 @@ interface AdminPanelProps {
   auditLogs: AuditLogEntry[];
   disabledGames: GameId[];
   disabledCases: string[];
-  rolePermissions: Record<'admin' | 'moderator' | 'support', PermissionKey[]>;
+  rolePermissions: Record<'engineer' | 'admin' | 'moderator' | 'support', PermissionKey[]>;
   rtpConfig?: RtpConfig;
+  giftPrices?: Record<string, number>;
   onSyncRtpConfig?: (rtp: RtpConfig) => void;
+  onSyncGiftPrices?: (prices: Record<string, number>) => void;
   onSyncPlayers?: (players: ManagedPlayer[]) => void;
   onSyncTickets?: (tickets: SupportTicket[]) => void;
   onSyncVouchers?: (vouchers: Voucher[]) => void;
@@ -132,7 +137,7 @@ interface AdminPanelProps {
   onLockAdmin: () => void;
   onToggleGame: (gameId: GameId) => void;
   onToggleCase: (caseId: string) => void;
-  onToggleRolePermission: (role: 'admin' | 'moderator' | 'support', perm: PermissionKey) => void;
+  onToggleRolePermission: (role: 'engineer' | 'admin' | 'moderator' | 'support', perm: PermissionKey) => void;
   onAdjustBalance: (playerId: string, delta: number, reason: string) => void;
   onToggleBan: (playerId: string) => void;
   onToggleFreeze: (playerId: string) => void;
@@ -146,7 +151,7 @@ interface AdminPanelProps {
   onGrantBonus: (ticketId: string, amount: number) => void;
   onMarkTicketRead: (ticketId: string, asAgent: boolean) => void;
   onApproveWithdrawal: (id: string) => void;
-  onRejectWithdrawal: (id: string) => void;
+  onRejectWithdrawal: (id: string, reason?: string) => void;
   onCreateBanner: (payload: {
     title: string;
     subtitle: string;
@@ -191,7 +196,7 @@ const BANNER_TARGET_OPTIONS: Array<{value: PromoBanner['target']; label: string}
   {value: 'tab:support', label: 'Поддержка'},
 ];
 
-const ROLES_ORDER: StaffRole[] = ['owner', 'admin', 'moderator', 'support', 'player'];
+const ROLES_ORDER: StaffRole[] = ['owner', 'engineer', 'admin', 'moderator', 'support', 'player'];
 const PERM_KEYS: PermissionKey[] = [
   'analytics',
   'manage_balance',
@@ -225,7 +230,9 @@ export function AdminPanel({
   disabledCases,
   rolePermissions,
   rtpConfig,
+  giftPrices,
   onSyncRtpConfig,
+  onSyncGiftPrices,
   onSyncPlayers,
   onSyncTickets,
   onSyncVouchers,
@@ -299,6 +306,10 @@ export function AdminPanel({
   const [staffNotice, setStaffNotice] = useState<{tone: 'ok' | 'err'; text: string; code?: string} | null>(null);
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
+  // Server-backed Telegram Bot balance & revenue state
+  const [botFinance, setBotFinance] = useState<AdminBotFinance | null>(null);
+  const [financeBusy, setFinanceBusy] = useState(false);
+
   // AI Advisor state (server-side Gemini)
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -314,8 +325,24 @@ export function AdminPanel({
   const [deltaReason, setDeltaReason] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
 
-  // Withdrawals filter
+  // Withdrawals filter & rejection reason template picker
   const [wdFilter, setWdFilter] = useState<'all' | WithdrawalStatus>('all');
+  const [rejectingWdId, setRejectingWdId] = useState<string | null>(null);
+  const [rejectReasonDraft, setRejectReasonDraft] = useState(WITHDRAWAL_REJECT_TEMPLATES[0]);
+
+  // Persistent NFT gift price editor (Admin)
+  const nftCatalog = useMemo(() => {
+    const seen = new Set<string>();
+    return GIFTS.filter((g) => {
+      if (!g.isNft || g.id === 'crystal') return false;
+      if (seen.has(g.icon)) return false;
+      seen.add(g.icon);
+      return true;
+    }).sort((a, b) => a.price - b.price);
+  }, []);
+  const [giftPricesDraft, setGiftPricesDraft] = useState<Record<string, number>>(() => giftPrices || {});
+  const [giftPricesBusy, setGiftPricesBusy] = useState(false);
+  const [giftPricesNotice, setGiftPricesNotice] = useState<{tone: 'ok' | 'err'; text: string} | null>(null);
 
   // Banner creator form (Owner)
   const [bnTitle, setBnTitle] = useState('');
@@ -547,8 +574,53 @@ export function AdminPanel({
           })
           .catch(() => {})
       );
+      tasks.push(
+        fetch('/api/admin/gifts', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {giftPrices?: Record<string, number>} | null) => {
+            if (d?.giftPrices) {
+              setGiftPricesDraft(d.giftPrices);
+              onSyncGiftPrices?.(d.giftPrices);
+            }
+          })
+          .catch(() => {})
+      );
+    }
+    if ((sec === 'analytics' || sec === 'ai') && canAnalytics) {
+      tasks.push(
+        fetch('/api/admin/finance', {headers: authHeaders})
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: {ok?: boolean; finance?: AdminBotFinance; recentPayments?: StarsPaymentLog[]} | null) => {
+            if (d?.finance) setBotFinance(d.finance);
+            if (Array.isArray(d?.recentPayments)) setStarsPayments(d.recentPayments);
+          })
+          .catch(() => {})
+      );
     }
     await Promise.all(tasks);
+  };
+
+  const handleRefreshFinance = async () => {
+    if (financeBusy) return;
+    setFinanceBusy(true);
+    try {
+      const resp = await fetch('/api/admin/finance?refresh=1', {
+        headers: {Authorization: `Bearer ${adminToken}`},
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        finance?: AdminBotFinance;
+        recentPayments?: StarsPaymentLog[];
+      };
+      if (resp.ok && data.finance) {
+        setBotFinance(data.finance);
+        if (Array.isArray(data.recentPayments)) setStarsPayments(data.recentPayments);
+      }
+    } catch {
+      // ignore network error
+    } finally {
+      setFinanceBusy(false);
+    }
   };
 
   const handleSaveRtp = async () => {
@@ -576,6 +648,35 @@ export function AdminPanel({
       setRtpNotice({tone: 'err', text: 'Ошибка соединения при сохранении RTP.'});
     } finally {
       setRtpBusy(false);
+    }
+  };
+
+  const handleSaveGiftPrices = async (overrideMap?: Record<string, number>) => {
+    if (giftPricesBusy) return;
+    setGiftPricesBusy(true);
+    setGiftPricesNotice(null);
+    try {
+      const payload = overrideMap !== undefined ? overrideMap : giftPricesDraft;
+      const resp = await fetch('/api/admin/gifts', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({giftPrices: payload}),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {ok?: boolean; giftPrices?: Record<string, number>; error?: string};
+      if (!resp.ok || !data.ok || !data.giftPrices) {
+        setGiftPricesNotice({tone: 'err', text: data.error || 'Не удалось сохранить цены NFT.'});
+        return;
+      }
+      setGiftPricesDraft(data.giftPrices);
+      onSyncGiftPrices?.(data.giftPrices);
+      setGiftPricesNotice({tone: 'ok', text: 'Цены NFT сохранены и обновлены во всех играх.'});
+    } catch {
+      setGiftPricesNotice({tone: 'err', text: 'Ошибка соединения при сохранении цен NFT.'});
+    } finally {
+      setGiftPricesBusy(false);
     }
   };
 
@@ -685,7 +786,7 @@ export function AdminPanel({
   const issueOrUpdateServerStaff = async (
     name: string,
     handle: string,
-    role: 'admin' | 'moderator' | 'support'
+    role: 'engineer' | 'admin' | 'moderator' | 'support'
   ) => {
     if (!isRealOwner) return;
     setStaffNotice(null);
@@ -769,14 +870,14 @@ export function AdminPanel({
     onAssignRole(player.id, nextRole);
     patchServerPlayer(player.id, {role: nextRole});
     if (!isRealOwner) return;
-    if (nextRole === 'admin' || nextRole === 'moderator' || nextRole === 'support') {
+    if (nextRole === 'engineer' || nextRole === 'admin' || nextRole === 'moderator' || nextRole === 'support') {
       void issueOrUpdateServerStaff(player.name, player.handle, nextRole);
     } else if (nextRole === 'player') {
       void handleDeleteStaffMember(player.handle);
     }
   };
 
-  const handleTogglePermSynced = (role: 'admin' | 'moderator' | 'support', perm: PermissionKey) => {
+  const handleTogglePermSynced = (role: 'engineer' | 'admin' | 'moderator' | 'support', perm: PermissionKey) => {
     const current = rolePermissions[role] || [];
     const next = current.includes(perm) ? current.filter((p) => p !== perm) : [...current, perm];
     onToggleRolePermission(role, perm);
@@ -1065,7 +1166,7 @@ export function AdminPanel({
         onAssignRole(existing.id, chosenRole);
       }
       if (isRealOwner) {
-        if (chosenRole === 'admin' || chosenRole === 'moderator' || chosenRole === 'support') {
+        if (chosenRole === 'engineer' || chosenRole === 'admin' || chosenRole === 'moderator' || chosenRole === 'support') {
           void issueOrUpdateServerStaff(newName.trim() || existing.name, existing.handle.replace(/\s+/g, '_'), chosenRole);
         } else if (chosenRole === 'player') {
           void handleDeleteStaffMember(existing.handle);
@@ -1078,7 +1179,7 @@ export function AdminPanel({
     }
 
     if (onAddPlayer({name: cleanName, handle: normalizedHandle, role: chosenRole, balance: Number(newBal) || 0})) {
-      if (isRealOwner && (chosenRole === 'admin' || chosenRole === 'moderator' || chosenRole === 'support')) {
+      if (isRealOwner && (chosenRole === 'engineer' || chosenRole === 'admin' || chosenRole === 'moderator' || chosenRole === 'support')) {
         void issueOrUpdateServerStaff(cleanName, normalizedHandle, chosenRole);
       }
       setNewName('');
@@ -1231,14 +1332,97 @@ export function AdminPanel({
               <LockedCard label="Графики и аналитика недоступны для вашей текущей роли." />
             ) : (
               <>
+                {/* Real Server & Telegram Bot Balance / Income Panel */}
+                <div className="rounded-3xl bg-gradient-to-br from-[#0d1c19] via-[#101618] to-[#111520] border border-[#19f0a4]/25 p-4 sm:p-5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-9 h-9 rounded-xl bg-[#19f0a4]/18 text-[#19f0a4] flex items-center justify-center shrink-0">
+                        <Wallet className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <h2 className="text-sm sm:text-base font-extrabold text-white">
+                          Баланс бота и реальный доход
+                        </h2>
+                        <p className="text-[11px] text-[#8b9a9e]">
+                          Фактические данные сервера и Telegram Bot API (без накрутки)
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={financeBusy}
+                      onClick={() => void handleRefreshFinance()}
+                      className="h-9 px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${financeBusy ? 'animate-spin' : ''}`} />
+                      <span>Обновить</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <div className="rounded-2xl bg-[#0c1214]/90 border border-white/[0.07] p-3.5">
+                      <p className="text-[11px] text-[#8b9a9e]">Баланс бота в Telegram</p>
+                      <p className="text-lg sm:text-xl font-black text-[#f5b935] tabular-nums mt-1">
+                        {botFinance?.telegramBotStarBalance !== null && botFinance?.telegramBotStarBalance !== undefined
+                          ? `${formatStars(botFinance.telegramBotStarBalance)} ★`
+                          : '—'}
+                      </p>
+                      <p className="text-[10px] text-[#6f7e82] mt-0.5 truncate">
+                        {botFinance?.telegramBotStarBalance !== null && botFinance?.telegramBotStarBalance !== undefined
+                          ? 'Официальный баланс getMyStarBalance'
+                          : botFinance?.telegramBotError || (botFinance ? 'Бот не вернул баланс' : 'Загрузка...')}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#0c1214]/90 border border-white/[0.07] p-3.5">
+                      <p className="text-[11px] text-[#8b9a9e]">Пополнения (Stars + TON)</p>
+                      <p className="text-lg sm:text-xl font-black text-[#19f0a4] tabular-nums mt-1">
+                        +{formatStars((botFinance?.telegramStarIncomeTracked || 0) + (botFinance?.tonDepositsTotal || 0))} ★
+                      </p>
+                      <p className="text-[10px] text-[#6f7e82] mt-0.5 tabular-nums">
+                        TG оплат: {botFinance?.starsPaymentsCount ?? 0} · TON: {formatStars(botFinance?.tonDepositsTotal || 0)} ★
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#0c1214]/90 border border-white/[0.07] p-3.5">
+                      <p className="text-[11px] text-[#8b9a9e]">Чистый приток кассы</p>
+                      <p
+                        className={`text-lg sm:text-xl font-black tabular-nums mt-1 ${
+                          (botFinance?.netBotCashflowStars || 0) >= 0 ? 'text-white' : 'text-red-400'
+                        }`}
+                      >
+                        {(botFinance?.netBotCashflowStars || 0) >= 0 ? '+' : ''}
+                        {formatStars(botFinance?.netBotCashflowStars || 0)} ★
+                      </p>
+                      <p className="text-[10px] text-[#6f7e82] mt-0.5 tabular-nums">
+                        Выведено: {formatStars(botFinance?.approvedWithdrawalsTotal || 0)} ★ · Ждут: {botFinance?.pendingWithdrawalsCount ?? 0}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#0c1214]/90 border border-white/[0.07] p-3.5">
+                      <p className="text-[11px] text-[#8b9a9e]">На счетах игроков</p>
+                      <p className="text-lg sm:text-xl font-black text-sky-300 tabular-nums mt-1">
+                        {formatStars(botFinance?.playersHeldStars ?? players.reduce((s, p) => s + p.balance, 0))} ★
+                      </p>
+                      <p className="text-[10px] text-[#6f7e82] mt-0.5 tabular-nums">
+                        Обязательства перед {botFinance?.playersCount ?? players.length} игр.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <KpiCard label="Общий оборот" value={`${formatStars(totalTurnover)} ★`} accent="text-[#19f0a4]" />
                   <KpiCard
-                    label="Баланс дома"
+                    label="Оборот ставок"
+                    value={`${formatStars(Math.max(totalTurnover, botFinance?.serverTotalTurnover || 0))} ★`}
+                    accent="text-[#19f0a4]"
+                  />
+                  <KpiCard
+                    label="Профит по ставкам"
                     value={`${netHouseProfit >= 0 ? '+' : ''}${formatStars(netHouseProfit)} ★`}
                     accent={netHouseProfit >= 0 ? 'text-[#f5b935]' : 'text-red-400'}
                   />
-                  <KpiCard label="Игроков в базе" value={String(players.length)} accent="text-white" />
+                  <KpiCard label="Игроков в базе" value={String(botFinance?.playersCount ?? players.length)} accent="text-white" />
                   <KpiCard label="Открытых тикетов" value={String(openTicketsCount)} accent="text-sky-300" />
                 </div>
 
@@ -1663,79 +1847,142 @@ export function AdminPanel({
                       return (
                         <div
                           key={wd.id}
-                          className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-3.5 sm:p-4 space-y-3"
                         >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-mono-num font-bold text-white">{wd.id}</span>
-                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-[10px] font-extrabold text-sky-300">
-                                {wd.method}
-                              </span>
-                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>
-                                {st.label}
-                              </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-mono-num font-bold text-white">{wd.id}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-[10px] font-extrabold text-sky-300">
+                                  {wd.method}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>
+                                  {st.label}
+                                </span>
+                              </div>
+                              <p className="text-sm font-bold text-white truncate">
+                                {wd.playerName} <span className="text-[#8b9a9e] font-normal">({wd.playerHandle})</span>
+                              </p>
+                              <p className="text-xs text-[#b5c2c5] truncate">
+                                Реквизиты: <strong className="text-white">{wd.destination}</strong> · {dt}
+                              </p>
+                              {wd.rejectReason && (
+                                <p className="text-xs text-red-300 bg-red-500/10 border border-red-400/20 rounded-xl px-2.5 py-1.5 mt-1">
+                                  Причина отказа: {wd.rejectReason}
+                                </p>
+                              )}
                             </div>
-                            <p className="text-sm font-bold text-white truncate">
-                              {wd.playerName} <span className="text-[#8b9a9e] font-normal">({wd.playerHandle})</span>
-                            </p>
-                            <p className="text-xs text-[#b5c2c5] truncate">
-                              Реквизиты: <strong className="text-white">{wd.destination}</strong> · {dt}
-                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <div className="mr-1 text-left sm:text-right">
+                                <p className="text-base font-extrabold text-[#f5b935] tabular-nums flex items-center gap-1">
+                                  <StarGlyph className="w-4 h-4" />
+                                  {formatStars(wd.amount)}
+                                </p>
+                                <p className="text-[10px] text-[#8b9a9e]">Stars</p>
+                              </div>
+                              {wd.status === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectingWdId(null);
+                                      onApproveWithdrawal(wd.id);
+                                      fetch(`/api/admin/withdrawals/${encodeURIComponent(wd.id)}`, {
+                                        method: 'PATCH',
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                          Authorization: `Bearer ${adminToken}`,
+                                        },
+                                        body: JSON.stringify({status: 'approved'}),
+                                      })
+                                        .then(() => void syncAdminDbSection('withdrawals'))
+                                        .catch(() => {});
+                                    }}
+                                    className="h-9 px-3.5 rounded-xl bg-[#19f0a4]/20 hover:bg-[#19f0a4]/30 border border-[#19f0a4]/40 text-[#19f0a4] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>Одобрить</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (rejectingWdId === wd.id) {
+                                        setRejectingWdId(null);
+                                      } else {
+                                        setRejectingWdId(wd.id);
+                                        setRejectReasonDraft(WITHDRAWAL_REJECT_TEMPLATES[0]);
+                                      }
+                                    }}
+                                    className="h-9 px-3.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Отклонить</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <div className="mr-1 text-left sm:text-right">
-                              <p className="text-base font-extrabold text-[#f5b935] tabular-nums flex items-center gap-1">
-                                <StarGlyph className="w-4 h-4" />
-                                {formatStars(wd.amount)}
-                              </p>
-                              <p className="text-[10px] text-[#8b9a9e]">Stars</p>
+                          {/* Rejection Reason + Template Picker */}
+                          {wd.status === 'pending' && rejectingWdId === wd.id && (
+                            <div className="rounded-2xl bg-[#101618] border border-red-400/25 p-3 space-y-2.5">
+                              <p className="text-xs font-bold text-red-200">Укажите причину отказа (шаблон или свой текст):</p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {WITHDRAWAL_REJECT_TEMPLATES.map((tpl, idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => setRejectReasonDraft(tpl)}
+                                    className={`text-left text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                                      rejectReasonDraft === tpl
+                                        ? 'bg-red-500/20 border-red-400/45 text-white'
+                                        : 'bg-white/[0.04] border-white/[0.08] text-[#cbd5e1] hover:bg-white/[0.08]'
+                                    }`}
+                                  >
+                                    {tpl}
+                                  </button>
+                                ))}
+                              </div>
+                              <input
+                                type="text"
+                                value={rejectReasonDraft}
+                                onChange={(e) => setRejectReasonDraft(e.target.value)}
+                                placeholder="Введите причину отказа..."
+                                className="w-full h-9 rounded-xl bg-[#161e21] border border-white/[0.08] px-3 text-xs text-white focus:outline-none focus:border-red-400/50"
+                              />
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setRejectingWdId(null)}
+                                  className="h-8 px-3 rounded-xl bg-white/[0.06] text-xs font-bold text-[#cbd5e1] cursor-pointer"
+                                >
+                                  Отмена
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const reason = rejectReasonDraft.trim() || WITHDRAWAL_REJECT_TEMPLATES[0];
+                                    onRejectWithdrawal(wd.id, reason);
+                                    setRejectingWdId(null);
+                                    fetch(`/api/admin/withdrawals/${encodeURIComponent(wd.id)}`, {
+                                      method: 'PATCH',
+                                      headers: {
+                                        'Content-Type': 'application/json',
+                                        Authorization: `Bearer ${adminToken}`,
+                                      },
+                                      body: JSON.stringify({status: 'rejected', rejectReason: reason}),
+                                    })
+                                      .then(() => void syncAdminDbSection('withdrawals'))
+                                      .catch(() => {});
+                                  }}
+                                  className="h-8 px-3.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-extrabold cursor-pointer"
+                                >
+                                  Подтвердить отказ (возврат Stars)
+                                </button>
+                              </div>
                             </div>
-                            {wd.status === 'pending' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onApproveWithdrawal(wd.id);
-                                    fetch(`/api/admin/withdrawals/${encodeURIComponent(wd.id)}`, {
-                                      method: 'PATCH',
-                                      headers: {
-                                        'Content-Type': 'application/json',
-                                        Authorization: `Bearer ${adminToken}`,
-                                      },
-                                      body: JSON.stringify({status: 'approved'}),
-                                    })
-                                      .then(() => void syncAdminDbSection('withdrawals'))
-                                      .catch(() => {});
-                                  }}
-                                  className="h-9 px-3.5 rounded-xl bg-[#19f0a4]/20 hover:bg-[#19f0a4]/30 border border-[#19f0a4]/40 text-[#19f0a4] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>Одобрить</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onRejectWithdrawal(wd.id);
-                                    fetch(`/api/admin/withdrawals/${encodeURIComponent(wd.id)}`, {
-                                      method: 'PATCH',
-                                      headers: {
-                                        'Content-Type': 'application/json',
-                                        Authorization: `Bearer ${adminToken}`,
-                                      },
-                                      body: JSON.stringify({status: 'rejected'}),
-                                    })
-                                      .then(() => void syncAdminDbSection('withdrawals'))
-                                      .catch(() => {});
-                                  }}
-                                  className="h-9 px-3.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/35 text-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                  <span>Отклонить (возврат Stars)</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
+                          )}
                         </div>
                       );
                     })}
@@ -3011,6 +3258,89 @@ export function AdminPanel({
                   </div>
                 </div>
 
+                {/* Persistent Server NFT Gift Price Configuration */}
+                <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                        <Gift className="w-5 h-5 text-[#f5b935]" />
+                        Цены NFT-подарков (Апгрейдер)
+                      </h2>
+                      <p className="text-xs text-[#8b9a9e] mt-0.5">
+                        Измените цену любого NFT в Stars. Карточки автоматически сортируются от дешёвых к дорогим.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={giftPricesBusy}
+                        onClick={() => void handleSaveGiftPrices({})}
+                        className="h-9 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-bold text-[#cbd5e1] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Сбросить
+                      </button>
+                      <button
+                        type="button"
+                        disabled={giftPricesBusy}
+                        onClick={() => void handleSaveGiftPrices()}
+                        className="h-9 px-4 rounded-xl emerald-cta text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        {giftPricesBusy ? 'Сохраняем...' : 'Сохранить цены'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {giftPricesNotice && (
+                    <div
+                      className={`rounded-2xl px-3.5 py-2.5 text-xs font-bold border ${
+                        giftPricesNotice.tone === 'ok'
+                          ? 'bg-[#19f0a4]/12 border-[#19f0a4]/35 text-[#a7f3d0]'
+                          : 'bg-red-500/12 border-red-400/35 text-red-200'
+                      }`}
+                    >
+                      {giftPricesNotice.text}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                    {nftCatalog.map((gift) => {
+                      const currentPrice = giftPricesDraft[gift.id] ?? gift.price;
+                      return (
+                        <div
+                          key={gift.id}
+                          className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-2.5 flex items-center justify-between gap-2.5"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <GiftIcon name={gift.icon} className="w-10 h-10 rounded-xl shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white truncate">{gift.name}</p>
+                              <p className="text-[10px] text-[#8b9a9e]">База: ★ {formatStars(gift.price)}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 w-24 h-8 rounded-xl bg-[#101618] border border-white/[0.08] px-2 shrink-0">
+                            <StarGlyph className="w-3 h-3 text-[#f5b935] shrink-0" />
+                            <input
+                              type="number"
+                              min={10}
+                              max={1000000}
+                              value={currentPrice}
+                              onChange={(e) => {
+                                const v = Math.max(10, Math.round(Number(e.target.value) || gift.price));
+                                setGiftPricesDraft((prev) => ({...prev, [gift.id]: v}));
+                                setGiftPricesNotice(null);
+                              }}
+                              className="w-full bg-transparent text-xs font-extrabold text-white text-right tabular-nums focus:outline-none"
+                              aria-label={`Цена ${gift.name}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="rounded-3xl bg-[#101618] border border-white/[0.07] p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
@@ -3132,6 +3462,35 @@ export function AdminPanel({
                     <RefreshCw className={`w-3.5 h-3.5 ${aiBusy ? 'animate-spin' : ''}`} />
                     <span>{aiBusy ? 'Анализ...' : 'Запустить анализ'}</span>
                   </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="rounded-2xl bg-[#161e21] border border-white/[0.06] px-3 py-2.5">
+                    <p className="text-[10px] text-[#8b9a9e]">Баланс TG-бота</p>
+                    <p className="text-sm font-extrabold text-[#f5b935] tabular-nums mt-0.5">
+                      {botFinance?.telegramBotStarBalance !== null && botFinance?.telegramBotStarBalance !== undefined
+                        ? `${formatStars(botFinance.telegramBotStarBalance)} ★`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-[#161e21] border border-white/[0.06] px-3 py-2.5">
+                    <p className="text-[10px] text-[#8b9a9e]">Депозиты (Stars+TON)</p>
+                    <p className="text-sm font-extrabold text-[#19f0a4] tabular-nums mt-0.5">
+                      {formatStars((botFinance?.telegramStarIncomeTracked || 0) + (botFinance?.tonDepositsTotal || 0))} ★
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-[#161e21] border border-white/[0.06] px-3 py-2.5">
+                    <p className="text-[10px] text-[#8b9a9e]">Баланс игроков</p>
+                    <p className="text-sm font-extrabold text-sky-300 tabular-nums mt-0.5">
+                      {formatStars(botFinance?.playersHeldStars ?? 0)} ★
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-[#161e21] border border-white/[0.06] px-3 py-2.5">
+                    <p className="text-[10px] text-[#8b9a9e]">Игроков / Заявок</p>
+                    <p className="text-sm font-extrabold text-white tabular-nums mt-0.5">
+                      {botFinance?.playersCount ?? players.length} / {botFinance?.pendingWithdrawalsCount ?? pendingWdCount}
+                    </p>
+                  </div>
                 </div>
 
                 {aiError && (
@@ -3378,7 +3737,7 @@ export function AdminPanel({
                       onChange={(e) => setNewRole(e.target.value as StaffRole)}
                       className="h-11 rounded-2xl bg-[#161e21] border border-white/[0.08] px-3 text-sm font-semibold text-white focus:outline-none cursor-pointer"
                     >
-                      {(['admin', 'moderator', 'support', 'player'] as StaffRole[]).map((r) => (
+                      {(['engineer', 'admin', 'moderator', 'support', 'player'] as StaffRole[]).map((r) => (
                         <option key={r} value={r} className="bg-[#101618]">
                           {ROLE_META[r].label}
                         </option>
@@ -3437,7 +3796,7 @@ export function AdminPanel({
                   </p>
                   {staffMembers.length === 0 ? (
                     <div className="rounded-2xl bg-[#161e21] border border-white/[0.06] p-4 text-xs text-[#8b9a9e]">
-                      Персонал пока не назначен. Добавьте саппорта, модератора или администратора выше — система автоматически создаст уникальный код (SUP-XXXXXX, MOD-XXXXXX или ADM-XXXXXX).
+                      Персонал пока не назначен. Добавьте инженера (Engineer), администратора, модератора или саппорта выше — система автоматически создаст уникальный код (ENG-XXXXXX, ADM-XXXXXX, MOD-XXXXXX или SUP-XXXXXX).
                     </div>
                   ) : (
                     <div className="divide-y divide-white/[0.06]">
@@ -3519,7 +3878,7 @@ export function AdminPanel({
                             onChange={(e) => handleRoleAssignWithCode(p, e.target.value as StaffRole)}
                             className={`h-9 rounded-xl border px-3 text-xs font-bold focus:outline-none cursor-pointer disabled:opacity-60 ${ROLE_META[p.role].badgeCls}`}
                           >
-                            {(['admin', 'moderator', 'support', 'player'] as StaffRole[]).map((r) => (
+                            {(['engineer', 'admin', 'moderator', 'support', 'player'] as StaffRole[]).map((r) => (
                               <option key={r} value={r} className="bg-[#101618] text-white">
                                 {ROLE_META[r].label}
                               </option>
@@ -3554,7 +3913,7 @@ export function AdminPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <h2 className="text-base font-extrabold text-white">Матрица прав доступа</h2>
                     <span className="text-[11px] text-[#8b9a9e]">
-                      Нажмите на ячейку для ролей Администратор / Модератор / Поддержка
+                      Нажмите на ячейку для ролей Engineer / Администратор / Модератор / Саппорт
                     </span>
                   </div>
                   <table className="w-full text-xs text-left min-w-[820px]">
@@ -3570,7 +3929,8 @@ export function AdminPanel({
                     </thead>
                     <tbody className="divide-y divide-white/[0.05]">
                       {ROLES_ORDER.map((role) => {
-                        const editable = role === 'admin' || role === 'moderator' || role === 'support';
+                        const editable =
+                          role === 'engineer' || role === 'admin' || role === 'moderator' || role === 'support';
                         return (
                           <tr key={role}>
                             <td className="py-2.5 pr-3">

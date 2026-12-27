@@ -66,10 +66,10 @@ export function ModalShell({title, onClose, children}: ModalShellProps) {
 
 export interface AdminUnlockedPayload {
   token: string;
-  role: 'owner' | 'admin' | 'moderator' | 'support';
+  role: 'owner' | 'engineer' | 'admin' | 'moderator' | 'support';
   handle: string;
   name: string;
-  rolePermissions?: Record<'admin' | 'moderator' | 'support', string[]>;
+  rolePermissions?: Record<'engineer' | 'admin' | 'moderator' | 'support', string[]>;
 }
 
 export function AdminLockModal({
@@ -133,10 +133,10 @@ export function AdminLockModal({
       });
       const data = (await resp.json().catch(() => ({}))) as {
         token?: string;
-        role?: 'owner' | 'admin' | 'moderator' | 'support';
+        role?: 'owner' | 'engineer' | 'admin' | 'moderator' | 'support';
         handle?: string;
         name?: string;
-        rolePermissions?: Record<'admin' | 'moderator' | 'support', string[]>;
+        rolePermissions?: Record<'engineer' | 'admin' | 'moderator' | 'support', string[]>;
         error?: string;
       };
       if (resp.status === 429) {
@@ -181,7 +181,7 @@ export function AdminLockModal({
             <p className="text-xs text-[#b5c2c5] leading-relaxed">
               {needsSetup
                 ? 'Задайте пароль владельца для входа (логин не требуется). Введите его одинаково в оба поля ниже.'
-                : 'Введите пароль владельца или персональный код сотрудника (SUP-XXXXXX, MOD-XXXXXX, ADM-XXXXXX).'}
+                : 'Введите пароль владельца или персональный код сотрудника (ENG-XXXXXX, ADM-XXXXXX, MOD-XXXXXX, SUP-XXXXXX).'}
             </p>
           </div>
 

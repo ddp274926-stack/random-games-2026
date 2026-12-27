@@ -14,13 +14,13 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
 
-type StaffRole = 'owner' | 'admin' | 'moderator' | 'support' | 'player';
+type StaffRole = 'owner' | 'engineer' | 'admin' | 'moderator' | 'support' | 'player';
 
 interface ServerStaffMember {
   id: string;
   name: string;
   handle: string;
-  role: 'admin' | 'moderator' | 'support';
+  role: 'engineer' | 'admin' | 'moderator' | 'support';
   accessCode: string;
   createdAt: number;
   lastLoginAt?: number;
@@ -193,6 +193,7 @@ interface ServerWithdrawal {
   createdAt: number;
   processedAt?: number;
   processedBy?: string;
+  rejectReason?: string;
 }
 
 interface PvpParticipantServer {
@@ -271,13 +272,26 @@ function normalizeRtpConfig(raw: unknown): ServerRtpConfig {
   };
 }
 
+function normalizeGiftPrices(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = String(k || '').trim().slice(0, 40);
+    const num = Number(v);
+    if (key && Number.isFinite(num) && num >= 10 && num <= 1_000_000) {
+      out[key] = Math.round(num);
+    }
+  }
+  return out;
+}
+
 interface RuntimeStore {
   banners: ServerBanner[];
   broadcasts: ServerBroadcast[];
   telegramUserIds: number[];
   creditedTonTxHashes: string[];
   staffMembers: ServerStaffMember[];
-  rolePermissions: Record<'admin' | 'moderator' | 'support', string[]>;
+  rolePermissions: Record<'engineer' | 'admin' | 'moderator' | 'support', string[]>;
   claimedAdminHash?: {salt: string; hash: string} | null;
   players: ServerPlayer[];
   vouchers: ServerVoucher[];
@@ -286,12 +300,23 @@ interface RuntimeStore {
   withdrawals: ServerWithdrawal[];
   pvpHistory: PvpHistoryServer[];
   rtpConfig: ServerRtpConfig;
+  giftPrices: Record<string, number>;
+  starsPayments: StarsPaymentLog[];
+  tonDepositsTotal: number;
 }
 
 const TON_MERCHANT_WALLET = 'UQBYVSiSshxqUjBZw9Eme0gpGyy4L06rYi11H4oDYbS5st1v';
 const creditedTonTxs = new Set<string>();
 
-const DEFAULT_ROLE_PERMS: Record<'admin' | 'moderator' | 'support', string[]> = {
+const DEFAULT_ROLE_PERMS: Record<'engineer' | 'admin' | 'moderator' | 'support', string[]> = {
+  engineer: [
+    'analytics',
+    'manage_games',
+    'view_data',
+    'manage_balance',
+    'manage_vouchers',
+    'handle_tickets',
+  ],
   admin: [
     'analytics',
     'manage_balance',
@@ -308,8 +333,12 @@ const DEFAULT_ROLE_PERMS: Record<'admin' | 'moderator' | 'support', string[]> = 
 
 const DEFAULT_STAFF: ServerStaffMember[] = [];
 
-function generateStaffCode(role: 'admin' | 'moderator' | 'support', existingCodes?: Set<string>): string {
-  const prefix = role === 'admin' ? 'ADM' : role === 'moderator' ? 'MOD' : 'SUP';
+function generateStaffCode(
+  role: 'engineer' | 'admin' | 'moderator' | 'support',
+  existingCodes?: Set<string>
+): string {
+  const prefix =
+    role === 'engineer' ? 'ENG' : role === 'admin' ? 'ADM' : role === 'moderator' ? 'MOD' : 'SUP';
   for (let i = 0; i < 20; i++) {
     const code = `${prefix}-${crypto.randomInt(100000, 1000000)}`;
     if (!existingCodes || !existingCodes.has(code)) return code;
@@ -337,6 +366,9 @@ function loadRuntimeStore(): RuntimeStore {
     withdrawals: [],
     pvpHistory: [],
     rtpConfig: {...DEFAULT_RTP_CONFIG},
+    giftPrices: {},
+    starsPayments: [],
+    tonDepositsTotal: 0,
   };
   try {
     ensureDataDirs();
@@ -356,6 +388,7 @@ function loadRuntimeStore(): RuntimeStore {
     const staff = Array.isArray(parsed.staffMembers) ? parsed.staffMembers : [];
     const perms = parsed.rolePermissions && typeof parsed.rolePermissions === 'object'
       ? {
+          engineer: Array.isArray(parsed.rolePermissions.engineer) ? parsed.rolePermissions.engineer : DEFAULT_ROLE_PERMS.engineer,
           admin: Array.isArray(parsed.rolePermissions.admin) ? parsed.rolePermissions.admin : DEFAULT_ROLE_PERMS.admin,
           moderator: Array.isArray(parsed.rolePermissions.moderator) ? parsed.rolePermissions.moderator : DEFAULT_ROLE_PERMS.moderator,
           support: Array.isArray(parsed.rolePermissions.support) ? parsed.rolePermissions.support : DEFAULT_ROLE_PERMS.support,
@@ -384,6 +417,9 @@ function loadRuntimeStore(): RuntimeStore {
       withdrawals: Array.isArray(parsed.withdrawals) ? parsed.withdrawals : [],
       pvpHistory: Array.isArray(parsed.pvpHistory) ? parsed.pvpHistory : [],
       rtpConfig: normalizeRtpConfig(parsed.rtpConfig),
+      giftPrices: normalizeGiftPrices(parsed.giftPrices),
+      starsPayments: Array.isArray(parsed.starsPayments) ? parsed.starsPayments : [],
+      tonDepositsTotal: Number(parsed.tonDepositsTotal) || 0,
     };
   } catch {
     return empty;
@@ -391,6 +427,9 @@ function loadRuntimeStore(): RuntimeStore {
 }
 
 const runtimeStore: RuntimeStore = loadRuntimeStore();
+if (runtimeStore.starsPayments.length > 0) {
+  recentPayments.push(...runtimeStore.starsPayments.slice(0, 100));
+}
 
 function saveRuntimeStore() {
   try {
@@ -511,7 +550,7 @@ function requirePerm(perm: string) {
     requireAdmin(req, res, () => {
       const sess = (req as any).adminSession;
       if (sess?.role === 'owner') return next();
-      const perms = runtimeStore.rolePermissions[sess?.role as 'admin' | 'moderator' | 'support'] || [];
+      const perms = runtimeStore.rolePermissions[sess?.role as 'engineer' | 'admin' | 'moderator' | 'support'] || [];
       if (!perms.includes(perm)) {
         res.status(403).json({error: `Доступ запрещён: у роли «${sess?.role}» нет права «${perm}».`});
         return;
@@ -635,7 +674,7 @@ async function startServer() {
       return;
     }
 
-    // 2. Check Staff personal access code (e.g., SUP-728143, MOD-394218, ADM-518294)
+    // 2. Check Staff personal access code (e.g., ENG-419203, SUP-728143, MOD-394218, ADM-518294)
     const upper = password.toUpperCase().replace(/\s+/g, '-');
     const upperNoDash = upper.replace(/-/g, '');
     const staff = runtimeStore.staffMembers.find((s) => {
@@ -706,8 +745,8 @@ async function startServer() {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
     const rawHandle = typeof req.body?.handle === 'string' ? req.body.handle.trim().slice(0, 64) : '';
     const handle = rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`;
-    const role = (['admin', 'moderator', 'support'] as const).includes(req.body?.role)
-      ? (req.body.role as 'admin' | 'moderator' | 'support')
+    const role = (['engineer', 'admin', 'moderator', 'support'] as const).includes(req.body?.role)
+      ? (req.body.role as 'engineer' | 'admin' | 'moderator' | 'support')
       : 'support';
 
     if (!name || handle.length < 2) {
@@ -792,8 +831,8 @@ async function startServer() {
   app.post('/api/admin/role-permissions', requireOwner, (req, res) => {
     const role = req.body?.role;
     const perms = req.body?.permissions;
-    if ((role === 'admin' || role === 'moderator' || role === 'support') && Array.isArray(perms)) {
-      const typedRole = role as 'admin' | 'moderator' | 'support';
+    if ((role === 'engineer' || role === 'admin' || role === 'moderator' || role === 'support') && Array.isArray(perms)) {
+      const typedRole = role as 'engineer' | 'admin' | 'moderator' | 'support';
       runtimeStore.rolePermissions[typedRole] = perms
         .map((p: unknown) => String(p))
         .filter((p: string) => ALLOWED_PERMS.has(p));
@@ -892,15 +931,21 @@ async function startServer() {
     }
     if (update?.message?.successful_payment) {
       const pay = update.message.successful_payment;
-      recentPayments.unshift({
-        id: pay.telegram_payment_charge_id || `pay_${Date.now()}`,
-        tgUserId: update.message.from?.id ?? null,
-        handle: update.message.from?.username ? `@${update.message.from.username}` : 'tg_user',
-        amountStars: pay.total_amount,
-        payload: pay.invoice_payload,
-        createdAt: Date.now(),
-      });
-      if (recentPayments.length > 100) recentPayments.length = 100;
+      const paymentId = pay.telegram_payment_charge_id || `pay_${Date.now()}`;
+      if (!recentPayments.some((p) => p.id === paymentId)) {
+        const entry: StarsPaymentLog = {
+          id: paymentId,
+          tgUserId: update.message.from?.id ?? null,
+          handle: update.message.from?.username ? `@${update.message.from.username}` : 'tg_user',
+          amountStars: Number(pay.total_amount) || 0,
+          payload: pay.invoice_payload,
+          createdAt: Date.now(),
+        };
+        recentPayments.unshift(entry);
+        if (recentPayments.length > 100) recentPayments.length = 100;
+        runtimeStore.starsPayments = recentPayments.slice(0, 200);
+        saveRuntimeStore();
+      }
     }
   }
 
@@ -1191,6 +1236,8 @@ async function startServer() {
       }
 
       creditedTonTxs.add(match.transaction_id.hash);
+      runtimeStore.tonDepositsTotal =
+        Math.round(((runtimeStore.tonDepositsTotal || 0) + amountStars) * 100) / 100;
       saveRuntimeStore();
       res.json({
         ok: true,
@@ -1260,7 +1307,11 @@ async function startServer() {
   app.get('/api/admin/telemetry', requirePerm('view_data'), (_req, res) => {
     recomputeFraudFlags();
     const entries = [...telemetryByKey.values()].sort((a, b) => b.lastSeenAt - a.lastSeenAt);
-    res.json({entries, payments: recentPayments, telegramRecipientsCount: knownTelegramUsers.size});
+    res.json({
+      entries,
+      payments: recentPayments.length > 0 ? recentPayments : runtimeStore.starsPayments,
+      telegramRecipientsCount: knownTelegramUsers.size,
+    });
   });
 
   /* ---------- Safe Uploaded Media Serving ---------- */
@@ -1452,7 +1503,127 @@ async function startServer() {
     res.json({ok: true});
   });
 
-  /* ---------- Gemini AI Admin Advisor & Anti-Fraud Insights (Protected) ---------- */
+  /* ---------- Server-Truth Bot Finance & Telegram Balance API ---------- */
+  let tgStarBalanceCache: {
+    amount: number | null;
+    error?: string;
+    at: number;
+  } = {amount: null, at: 0};
+
+  async function fetchTelegramBotStarBalance(force = false): Promise<{
+    telegramConnected: boolean;
+    telegramBotStarBalance: number | null;
+    telegramBotError?: string;
+  }> {
+    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    if (!token) {
+      return {
+        telegramConnected: false,
+        telegramBotStarBalance: null,
+        telegramBotError: 'TELEGRAM_BOT_TOKEN не настроен',
+      };
+    }
+    const now = Date.now();
+    if (!force && tgStarBalanceCache.at > 0 && now - tgStarBalanceCache.at < 15_000) {
+      return {
+        telegramConnected: true,
+        telegramBotStarBalance: tgStarBalanceCache.amount,
+        telegramBotError: tgStarBalanceCache.error,
+      };
+    }
+    try {
+      const resp = await fetch(`https://api.telegram.org/bot${token}/getMyStarBalance`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        signal: AbortSignal.timeout(4500),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        result?: {amount?: number; nanostar_amount?: number};
+        description?: string;
+      };
+      if (resp.ok && data.ok && typeof data.result?.amount === 'number') {
+        const nano = Number(data.result.nanostar_amount || 0) / 1e9;
+        const exact = Math.round((data.result.amount + nano) * 100) / 100;
+        tgStarBalanceCache = {amount: exact, at: now};
+        return {
+          telegramConnected: true,
+          telegramBotStarBalance: exact,
+        };
+      }
+      const errMsg = data.description || `HTTP ${resp.status}`;
+      tgStarBalanceCache = {amount: null, error: errMsg, at: now};
+      return {
+        telegramConnected: true,
+        telegramBotStarBalance: null,
+        telegramBotError: errMsg,
+      };
+    } catch {
+      const errMsg = 'Таймаут запроса к Telegram Bot API';
+      tgStarBalanceCache = {amount: null, error: errMsg, at: now};
+      return {
+        telegramConnected: true,
+        telegramBotStarBalance: null,
+        telegramBotError: errMsg,
+      };
+    }
+  }
+
+  async function computeBotFinance(forceRefreshTg = false) {
+    const tg = await fetchTelegramBotStarBalance(forceRefreshTg);
+    const payments = runtimeStore.starsPayments || [];
+    const telegramStarIncomeTracked =
+      Math.round(payments.reduce((s, p) => s + (Number(p.amountStars) || 0), 0) * 100) / 100;
+    const tonDepositsTotal = Math.round((runtimeStore.tonDepositsTotal || 0) * 100) / 100;
+    const approvedWithdrawalsTotal =
+      Math.round(
+        runtimeStore.withdrawals
+          .filter((w) => w.status === 'approved')
+          .reduce((s, w) => s + (Number(w.amount) || 0), 0) * 100,
+      ) / 100;
+    const pendingList = runtimeStore.withdrawals.filter((w) => w.status === 'pending');
+    const pendingWithdrawalsTotal =
+      Math.round(pendingList.reduce((s, w) => s + (Number(w.amount) || 0), 0) * 100) / 100;
+    const playersHeldStars =
+      Math.round(
+        runtimeStore.players.reduce((s, p) => s + (Number(p.balance) || 0), 0) * 100,
+      ) / 100;
+    const serverTotalTurnover =
+      Math.round(
+        runtimeStore.players.reduce((s, p) => s + (Number(p.totalTurnover) || 0), 0) * 100,
+      ) / 100;
+    const netBotCashflowStars =
+      Math.round((telegramStarIncomeTracked + tonDepositsTotal - approvedWithdrawalsTotal) * 100) / 100;
+
+    return {
+      telegramConnected: tg.telegramConnected,
+      telegramBotStarBalance: tg.telegramBotStarBalance,
+      telegramBotError: tg.telegramBotError,
+      telegramStarIncomeTracked,
+      starsPaymentsCount: payments.length,
+      tonDepositsTotal,
+      approvedWithdrawalsTotal,
+      pendingWithdrawalsTotal,
+      pendingWithdrawalsCount: pendingList.length,
+      playersHeldStars,
+      playersCount: runtimeStore.players.length,
+      serverTotalTurnover,
+      netBotCashflowStars,
+      updatedAt: Date.now(),
+    };
+  }
+
+  app.get('/api/admin/finance', requirePerm('analytics'), async (req, res) => {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const finance = await computeBotFinance(force);
+    res.json({
+      ok: true,
+      finance,
+      recentPayments: (runtimeStore.starsPayments || []).slice(0, 50),
+    });
+  });
+
+  /* ---------- Gemini AI Admin Advisor & Anti-Fraud Insights (Strictly Grounded) ---------- */
   let lastAiCache: {hash: string; report: unknown; at: number} | null = null;
 
   app.post('/api/admin/ai-insights', requirePerm('analytics'), async (req, res) => {
@@ -1465,26 +1636,31 @@ async function startServer() {
     }
 
     recomputeFraudFlags();
+    const botFinance = await computeBotFinance(false);
     const snapshot = {
-      stats: req.body?.summary ?? req.body?.stats ?? {},
-      recentAudit: Array.isArray(req.body?.auditLogs) ? req.body.auditLogs.slice(0, 20) : [],
-      gameStats: Array.isArray(req.body?.gameStats) ? req.body.gameStats.slice(0, 12) : [],
-      players: runtimeStore.players.length > 0
-        ? runtimeStore.players.slice(0, 30).map((p) => ({
-            handle: p.handle,
-            role: p.role,
-            balance: p.balance,
-            turnover: p.totalTurnover,
-            banned: p.banned,
-            withdrawFrozen: p.withdrawFrozen,
-          }))
-        : Array.isArray(req.body?.players)
-        ? req.body.players.slice(0, 20)
-        : [],
-      ticketsOpen: runtimeStore.tickets.filter((t) => t.status !== 'resolved').length || (Number(req.body?.summary?.openTicketsCount ?? req.body?.ticketsOpen) || 0),
-      pendingWithdrawals: runtimeStore.withdrawals.filter((w) => w.status === 'pending').length || (Number(req.body?.summary?.pendingWithdrawals ?? req.body?.pendingWithdrawals) || 0),
+      botFinance,
+      recentStarsPayments: (runtimeStore.starsPayments || []).slice(0, 20),
+      players: runtimeStore.players.slice(0, 40).map((p) => ({
+        handle: p.handle,
+        role: p.role,
+        balance: p.balance,
+        turnover: p.totalTurnover,
+        pvpTurnover: p.pvpTurnover,
+        banned: p.banned,
+        withdrawFrozen: p.withdrawFrozen,
+      })),
+      ticketsOpen: runtimeStore.tickets.filter((t) => t.status !== 'resolved').length,
+      ticketsTotal: runtimeStore.tickets.length,
+      recentWithdrawals: runtimeStore.withdrawals.slice(0, 20).map((w) => ({
+        handle: w.playerHandle,
+        amount: w.amount,
+        method: w.method,
+        status: w.status,
+      })),
       activeVouchers: runtimeStore.vouchers.filter((v) => v.active).length,
       activeGiveaways: runtimeStore.giveaways.filter((g) => g.status === 'active').length,
+      rtpConfig: runtimeStore.rtpConfig,
+      recentAudit: Array.isArray(req.body?.auditLogs) ? req.body.auditLogs.slice(0, 20) : [],
       telemetryCount: telemetryByKey.size,
       flaggedAccounts: [...telemetryByKey.values()]
         .filter((t) => t.flagged)
@@ -1507,7 +1683,7 @@ async function startServer() {
 
     const snapshotJson = JSON.stringify(snapshot);
     const snapshotHash = crypto.createHash('sha1').update(snapshotJson).digest('hex');
-    if (lastAiCache && lastAiCache.hash === snapshotHash && Date.now() - lastAiCache.at < 45_000) {
+    if (lastAiCache && lastAiCache.hash === snapshotHash && Date.now() - lastAiCache.at < 30_000) {
       res.json(lastAiCache.report);
       return;
     }
@@ -1520,10 +1696,15 @@ async function startServer() {
           thinking_level: 'minimal',
         },
         system_instruction:
-          'Ты — аналитический ИИ-советник владельца платформы Vortex Stars. Пиши строго по-русски, кратко и по делу. ' +
-          'Верни JSON строго по схеме: summary (1-2 предложения), alerts (массив предупреждений о рисках/обходе рефералок/работе админов), ' +
-          'recommendations (3-5 конкретных шагов для роста, баланса игр и улучшения работы команды), ' +
-          'adminEfficiencyNote (оценка действий админов по логам аудита). Ничего не придумывай сверх данных.',
+          'Ты — строгий финансовый и антифрод-аналитик владельца платформы Vortex Stars. Отвечай строго по-русски. ' +
+          'Опирайся ИСКЛЮЧИТЕЛЬНО на факты и числа из JSON snapshot. ' +
+          'КРИТИЧЕСКОЕ ПРАВИЛО: называй ТОЛЬКО те цифры, ники, балансы и суммы, которые буквально записаны в snapshot.botFinance, snapshot.players, snapshot.recentStarsPayments и snapshot.flaggedAccounts. ' +
+          'Если значения равны 0 или списки пусты (например 0 Stars пополнений, null баланс бота, 0 игроков, 0 выводов или 0 тикетов), прямо напиши «0 Stars» / «данных пока нет». ' +
+          'КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО придумывать, додумывать, предполагать или округлять вверх суммы дохода, депозитов, балансов, выводов или имена игроков, которых нет в JSON. ' +
+          'Верни JSON строго по схеме: summary (1-2 точных предложения с цифрами из snapshot.botFinance), ' +
+          'alerts (массив реальных рисков только при наличии фактов в snapshot), ' +
+          'recommendations (3-4 практических шага на основе реальной картины в snapshot), ' +
+          'adminEfficiencyNote (фактическая оценка по ticketsOpen, pendingWithdrawalsCount и recentAudit; если аудит пуст — так и напиши).',
         input: snapshotJson,
         response_format: {
           type: 'text',
@@ -1724,7 +1905,7 @@ async function startServer() {
     const id = String(req.params.id || '');
     const sess = (req as any).adminSession;
     const role = sess?.role as StaffRole;
-    const perms: string[] = role === 'owner' ? ['*'] : runtimeStore.rolePermissions[role as 'admin' | 'moderator' | 'support'] || [];
+    const perms: string[] = role === 'owner' ? ['*'] : runtimeStore.rolePermissions[role as 'engineer' | 'admin' | 'moderator' | 'support'] || [];
     const has = (p: string) => role === 'owner' || perms.includes(p);
 
     const player = runtimeStore.players.find((p) => p.id === id || p.clientId === id);
@@ -1772,7 +1953,7 @@ async function startServer() {
     if (typeof req.body?.nftProfileFriendVerified === 'boolean') {
       player.nftProfileFriendVerified = req.body.nftProfileFriendVerified;
     }
-    if (typeof req.body?.role === 'string' && ['admin', 'moderator', 'support', 'player'].includes(req.body.role)) {
+    if (typeof req.body?.role === 'string' && ['engineer', 'admin', 'moderator', 'support', 'player'].includes(req.body.role)) {
       if (role !== 'owner') {
         res.status(403).json({error: 'Назначать должности может только Владелец.'});
         return;
@@ -2130,11 +2311,17 @@ async function startServer() {
     wd.status = status;
     wd.processedAt = Date.now();
     wd.processedBy = sess?.handle || 'admin';
-    if (status === 'rejected' && !wd.destination.startsWith('NFT:')) {
-      const player = runtimeStore.players.find((p) => p.clientId === wd.clientId);
-      if (player) {
-        player.pendingBalanceDelta = Math.round(((player.pendingBalanceDelta || 0) + wd.amount) * 100) / 100;
+    if (status === 'rejected') {
+      const reason = cleanStr(req.body?.rejectReason, 220);
+      if (reason) wd.rejectReason = reason;
+      if (!wd.destination.startsWith('NFT:')) {
+        const player = runtimeStore.players.find((p) => p.clientId === wd.clientId);
+        if (player) {
+          player.pendingBalanceDelta = Math.round(((player.pendingBalanceDelta || 0) + wd.amount) * 100) / 100;
+        }
       }
+    } else {
+      delete wd.rejectReason;
     }
     saveRuntimeStore();
     res.json({ok: true, withdrawal: wd});
@@ -2214,7 +2401,7 @@ async function startServer() {
   app.post('/api/admin/giveaways', requireAdmin, (req, res) => {
     const sess = (req as any).adminSession;
     const role = sess?.role as StaffRole;
-    const perms = role === 'owner' ? ['*'] : runtimeStore.rolePermissions[role as 'admin' | 'moderator' | 'support'] || [];
+    const perms = role === 'owner' ? ['*'] : runtimeStore.rolePermissions[role as 'engineer' | 'admin' | 'moderator' | 'support'] || [];
     if (role !== 'owner' && !perms.includes('manage_banners') && !perms.includes('manage_vouchers')) {
       res.status(403).json({error: 'Нет права создавать розыгрыши.'});
       return;
@@ -2553,6 +2740,23 @@ async function startServer() {
     res.json({ok: true, rtpConfig: next});
   });
 
+  /* ---------- NFT Gift Price Overrides (Admin persistent + Public read) ---------- */
+  app.get('/api/config/gifts', (_req, res) => {
+    res.json({ok: true, giftPrices: normalizeGiftPrices(runtimeStore.giftPrices)});
+  });
+
+  app.get('/api/admin/gifts', requirePerm('manage_games'), (_req, res) => {
+    res.json({ok: true, giftPrices: normalizeGiftPrices(runtimeStore.giftPrices)});
+  });
+
+  app.patch('/api/admin/gifts', requirePerm('manage_games'), (req, res) => {
+    const incoming = req.body?.giftPrices !== undefined ? req.body.giftPrices : req.body;
+    const normalized = normalizeGiftPrices(incoming);
+    runtimeStore.giftPrices = normalized;
+    saveRuntimeStore();
+    res.json({ok: true, giftPrices: runtimeStore.giftPrices});
+  });
+
   /* ---------- Static Built Bundle (low request count) / Vite Dev Middleware ---------- */
   const distPath = path.resolve(__dirname, 'dist');
   const distIndexPath = path.join(distPath, 'index.html');
@@ -2564,7 +2768,8 @@ async function startServer() {
         maxAge: '365d',
         setHeaders(res, filePath) {
           if (filePath.endsWith('index.html')) {
-            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            res.setHeader('Pragma', 'no-cache');
           } else {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           }
@@ -2572,7 +2777,8 @@ async function startServer() {
       })
     );
     app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
       res.sendFile(distIndexPath);
     });
   } else {

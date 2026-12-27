@@ -36,15 +36,15 @@ export const GAMES_META: Array<{id: GameId; label: string; subtitle: string}> = 
 ];
 
 export const GIFTS: GiftDefinition[] = [
-  {id: 'cap', name: 'Durov’s Cap', price: 150, rarity: 'common', icon: 'cap', isNft: true, nftSerial: '#41,208', nftBackdrop: 'from-[#314c63] via-[#263c50] to-[#1a2b3b]'},
-  {id: 'instantRamen', name: 'Instant Ramen', price: 500, rarity: 'rare', icon: 'instantRamen', isNft: true, nftSerial: '#18,620', nftBackdrop: 'from-[#9d5e58] via-[#8b504a] to-[#6f3e39]'},
-  {id: 'snowGlobe', name: 'Snow Globe', price: 550, rarity: 'rare', icon: 'snowGlobe', isNft: true, nftSerial: '#31,044', nftBackdrop: 'from-[#2e6171] via-[#244f5d] to-[#193a45]'},
-  {id: 'snakeBox', name: 'Snake Box', price: 800, rarity: 'rare', icon: 'snakeBox', isNft: true, nftSerial: '#2,607', nftBackdrop: 'from-[#7e964b] via-[#6e853f] to-[#566a30]'},
+  {id: 'instantRamen', name: 'Instant Ramen', price: 420, rarity: 'rare', icon: 'instantRamen', isNft: true, nftSerial: '#18,620', nftBackdrop: 'from-[#9d5e58] via-[#8b504a] to-[#6f3e39]'},
+  {id: 'snakeBox', name: 'Snake Box', price: 600, rarity: 'rare', icon: 'snakeBox', isNft: true, nftSerial: '#2,607', nftBackdrop: 'from-[#7e964b] via-[#6e853f] to-[#566a30]'},
+  {id: 'snowGlobe', name: 'Snow Globe', price: 650, rarity: 'rare', icon: 'snowGlobe', isNft: true, nftSerial: '#31,044', nftBackdrop: 'from-[#2e6171] via-[#244f5d] to-[#193a45]'},
   {id: 'herbarium', name: 'Ancient Herbarium', price: 850, rarity: 'rare', icon: 'herbarium', isNft: true, nftSerial: '#19,410', nftBackdrop: 'from-[#386649] via-[#2d523b] to-[#203d2b]'},
   {id: 'deskCalendar', name: 'Desk Calendar', price: 950, rarity: 'epic', icon: 'deskCalendar', isNft: true, nftSerial: '#67,884', nftBackdrop: 'from-[#8f4c69] via-[#7c3f59] to-[#612f45]'},
   {id: 'crystalFlower', name: 'Crystal Flower', price: 1000, rarity: 'epic', icon: 'crystalFlower', isNft: true, nftSerial: '#9,112', nftBackdrop: 'from-[#4d3c73] via-[#3e305e] to-[#2b2044]'},
   {id: 'crystal', name: 'Кристаллический Цветок', price: 1000, rarity: 'epic', icon: 'crystalFlower', isNft: true, nftSerial: '#9,112', nftBackdrop: 'from-[#4d3c73] via-[#3e305e] to-[#2b2044]'},
   {id: 'roseDome', name: 'Eternal Rose', price: 1200, rarity: 'epic', icon: 'roseDome', isNft: true, nftSerial: '#14,750', nftBackdrop: 'from-[#7a3142] via-[#642635] to-[#4a1a26]'},
+  {id: 'cap', name: 'Durov’s Cap', price: 1400, rarity: 'epic', icon: 'cap', isNft: true, nftSerial: '#41,208', nftBackdrop: 'from-[#314c63] via-[#263c50] to-[#1a2b3b]'},
   {id: 'perfume', name: 'Perfume Bottle', price: 1500, rarity: 'rare', icon: 'perfume', isNft: true, nftSerial: '#22,301', nftBackdrop: 'from-[#705d38] via-[#5c4c2d] to-[#443720]'},
   {id: 'skull', name: 'Neon Skull', price: 1800, rarity: 'epic', icon: 'skull', isNft: true, nftSerial: '#6,419', nftBackdrop: 'from-[#56336e] via-[#452759] to-[#301b3f]'},
   {id: 'alienBook', name: 'Hex Pot Folio', price: 2200, rarity: 'epic', icon: 'alienBook', isNft: true, nftSerial: '#11,834', nftBackdrop: 'from-[#476832] via-[#385426] to-[#273c1a]'},
@@ -278,6 +278,19 @@ export const ROLE_META: Record<
       'manage_games',
       'view_data',
       'assign_roles',
+    ],
+  },
+  engineer: {
+    label: 'Engineer',
+    desc: 'Техническая роль для кодеров и разработчиков: DATA, игры/RTP, аналитика, тесты баланса и тикеты',
+    badgeCls: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35',
+    defaultPerms: [
+      'analytics',
+      'manage_games',
+      'view_data',
+      'manage_balance',
+      'manage_vouchers',
+      'handle_tickets',
     ],
   },
   admin: {

@@ -1,5 +1,5 @@
 import {motion} from 'framer-motion';
-import {ArrowLeft, Lock, Settings, Unlock} from 'lucide-react';
+import {ArrowLeft, LifeBuoy, Lock, Settings, Unlock} from 'lucide-react';
 import {formatStars} from '../store/useGameStore';
 import {StarGlyph, TonGlyph, VortexLogoMark} from './GiftIcon';
 
@@ -8,9 +8,11 @@ interface TopBarProps {
   walletConnected: boolean;
   garlandEnabled: boolean;
   adminUnlocked: boolean;
+  unreadSupport?: number;
   backLabel?: string;
   onBack?: () => void;
   onOpenSettings: () => void;
+  onOpenSupport?: () => void;
   onOpenAdminLock: () => void;
   onOpenConnect: () => void;
   onOpenWallet: () => void;
@@ -22,24 +24,26 @@ export function TopBar({
   walletConnected,
   garlandEnabled,
   adminUnlocked,
+  unreadSupport = 0,
   backLabel,
   onBack,
   onOpenSettings,
+  onOpenSupport,
   onOpenAdminLock,
   onOpenConnect,
   onOpenWallet,
   onOpenProfile,
 }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-30 bg-[#070b0d]/85 backdrop-blur-xl border-b border-white/[0.06]">
-      <div className="h-[58px] px-3.5 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <header className="sticky top-0 z-30 bg-[#070b0d]/88 backdrop-blur-xl border-b border-white/[0.06]">
+      <div className="h-[58px] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           {onBack ? (
             <motion.button
               type="button"
               whileTap={{scale: 0.94}}
               onClick={onBack}
-              className="flex items-center gap-1.5 h-10 px-3 rounded-full bg-white/[0.07] hover:bg-white/[0.13] text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>{backLabel || 'Назад'}</span>
@@ -49,10 +53,10 @@ export function TopBar({
               type="button"
               whileTap={{scale: 0.94}}
               onClick={onOpenProfile}
-              className="flex items-center gap-2.5 rounded-full hover:opacity-95 transition-opacity shrink-0 cursor-pointer"
+              className="flex items-center gap-2 rounded-full hover:opacity-95 transition-opacity shrink-0 cursor-pointer"
               aria-label="Открыть профиль"
             >
-              <VortexLogoMark className="w-9 h-9" />
+              <VortexLogoMark className="w-8 h-8 sm:w-9 sm:h-9" />
               <span className="hidden sm:inline font-display text-sm font-bold tracking-tight text-white whitespace-nowrap lg:hidden">
                 Vortex Stars
               </span>
@@ -61,6 +65,24 @@ export function TopBar({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onOpenSupport && (
+            <motion.button
+              type="button"
+              whileTap={{scale: 0.9}}
+              onClick={onOpenSupport}
+              className="relative w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.13] flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
+              aria-label="Поддержка"
+              title="Поддержка"
+            >
+              <LifeBuoy className="w-4 h-4" />
+              {unreadSupport > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#19f0a4] text-[#041911] text-[10px] font-extrabold flex items-center justify-center">
+                  {unreadSupport}
+                </span>
+              )}
+            </motion.button>
+          )}
+
           <motion.button
             type="button"
             whileTap={{scale: 0.9}}
@@ -68,7 +90,7 @@ export function TopBar({
             className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
               adminUnlocked
                 ? 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-300'
-                : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-400 hover:text-white'
+                : 'bg-white/[0.07] hover:bg-white/[0.13] text-slate-400 hover:text-white'
             }`}
             aria-label={adminUnlocked ? 'Открыть панель управления' : 'Служебный доступ'}
             title={adminUnlocked ? 'Панель управления разблокирована' : 'Служебный вход'}
@@ -93,19 +115,18 @@ export function TopBar({
             className={`h-9 px-3 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               walletConnected
                 ? 'bg-[#19f0a4]/15 text-[#19f0a4] border border-[#19f0a4]/30'
-                : 'bg-[#29a3f2] hover:bg-[#3cb1fa] text-white'
+                : 'bg-[#29a3f2] hover:bg-[#3cb1fa] text-white shadow-[0_4px_16px_-4px_rgba(41,163,242,0.55)]'
             }`}
           >
             <TonGlyph className="w-3.5 h-3.5" />
-            <span className="hidden xs:inline">{walletConnected ? 'TON подключён' : 'Подключить'}</span>
-            <span className="xs:hidden">TON</span>
+            <span>{walletConnected ? 'TON подключён' : 'Подключить'}</span>
           </motion.button>
 
           <motion.button
             type="button"
             whileTap={{scale: 0.95}}
             onClick={onOpenWallet}
-            className="h-9 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="h-9 px-2.5 sm:px-3 rounded-full bg-[#151b1e] hover:bg-[#1c2428] border border-white/[0.1] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             aria-label="Пополнить баланс Stars"
           >
             <span className="w-5 h-5 rounded-full bg-[#f5b935] text-[#2c1a00] flex items-center justify-center shrink-0">
@@ -118,14 +139,14 @@ export function TopBar({
               transition={{duration: 0.35, ease: [0.16, 1, 0.3, 1]}}
               className="text-xs sm:text-sm font-bold tabular-nums"
             >
-              {formatStars(balance)} <span className="text-slate-300 font-semibold hidden sm:inline">Stars</span>
+              {formatStars(balance)} <span className="text-slate-200 font-semibold">Stars</span>
             </motion.span>
           </motion.button>
         </div>
       </div>
 
       {garlandEnabled && (
-        <div className="relative h-3 w-full overflow-hidden pointer-events-none select-none" aria-hidden="true">
+        <div className="relative h-3.5 w-full overflow-hidden pointer-events-none select-none" aria-hidden="true">
           <svg viewBox="0 0 1200 22" preserveAspectRatio="none" className="w-full h-full">
             <path
               d="M0 4 Q 150 18 300 5 T 600 6 T 900 5 T 1200 6"
@@ -149,8 +170,8 @@ export function TopBar({
               {x: 1125, c: '#38bdf8', cls: 'animate-bulb-2'},
             ].map((b) => (
               <g key={b.x} className={b.cls}>
-                <circle cx={b.x} cy="12" r="7" fill={b.c} opacity="0.24" />
-                <ellipse cx={b.x} cy="11" rx="2.4" ry="3.8" fill={b.c} />
+                <circle cx={b.x} cy="12" r="7" fill={b.c} opacity="0.28" />
+                <ellipse cx={b.x} cy="11" rx="2.5" ry="4" fill={b.c} />
               </g>
             ))}
           </svg>
